@@ -84,7 +84,7 @@ Panduan model, ukuran unduhan, pemeriksaan integritas, cara pakai, migrasi datab
 
 ## Pasang
 
-1. Unduh **`TriferNoter-1.3.apk`** dari [halaman rilis](https://github.com/ICR-1/trifer-noter/releases/latest).
+1. Unduh **`app-debug.apk`** dari [rilis pratinjau fork ini](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.1).
 2. Buka berkasnya. Android akan meminta izin **memasang dari sumber ini**, izinkan sekali untuk aplikasi yang kamu pakai membukanya.
 3. Buka **Trifer Noter**, beri izin **mikrofon** dan **notifikasi**.
 4. Unduh model suara sekali (±340 MB, sebaiknya lewat Wi-Fi). Sesudah itu semuanya berjalan offline.
@@ -92,7 +92,7 @@ Panduan model, ukuran unduhan, pemeriksaan integritas, cara pakai, migrasi datab
 <details>
 <summary>Muncul peringatan "aplikasi tidak dikenal" atau Play Protect?</summary>
 
-Aplikasi ini belum diterbitkan di Play Store, jadi Android memperlakukannya sebagai aplikasi dari luar toko. APK ditandatangani dengan kunci rilis Nousfercorp. Pastikan kamu mengunduhnya dari halaman rilis repositori ini, lalu pilih **Tetap pasang**.
+Aplikasi ini belum diterbitkan di Play Store, jadi Android memperlakukannya sebagai aplikasi dari luar toko. APK pratinjau ditandatangani dengan kunci debug Android dan ditujukan untuk pengujian, bukan distribusi Play Store. Pastikan kamu mengunduhnya dari halaman rilis fork ini, lalu pilih **Tetap pasang**. APK debug hanya bisa memperbarui instalasi yang ditandatangani dengan kunci yang sama; jika Android menolak pembaruan, jangan hapus aplikasi lama sebelum mencadangkan rekamannya karena data aplikasi tersimpan lokal.
 
 </details>
 
@@ -206,7 +206,7 @@ This fork adds offline post-recording diarization for recordings and imported au
 
 **Requirements:** Android 10+, 64-bit ARM, about 1.2 GB of free RAM for live transcription, and roughly 1.2 GB of storage for models (downloaded once). Verified only on the Samsung Galaxy S23 Ultra (SM-S918B).
 
-**Install:** download the APK from the [latest release](https://github.com/ICR-1/trifer-noter/releases/latest), allow installing from this source, and download the voice model on first launch (about 340 MB).
+**Install:** download `app-debug.apk` from [this fork's speaker diarization preview release](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.1), allow installing from this source, and download the voice model on first launch (about 340 MB). The preview is debug-signed, not a Play Store build. Android can update it only when the signing key matches; back up local recordings before removing an older installation.
 
 **License:** Copyright © 2026 Nousfercorp, open source under the Apache License 2.0. Third-party components remain under their own licenses (see the table above).
 
