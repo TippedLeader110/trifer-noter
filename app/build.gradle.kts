@@ -89,6 +89,7 @@ ksp {
 }
 
 dependencies {
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
