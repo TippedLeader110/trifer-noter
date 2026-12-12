@@ -12,13 +12,13 @@ Transkripsi langsung (live) berjalan **di HP-mu sendiri, tanpa internet**.<br>
 
 <p><i>Suaramu tetap di HP. Kirim ke AI hanya kalau kamu sendiri yang memilihnya.</i></p>
 
-[![Rilis](https://img.shields.io/github/v/release/ICR-1/trifer-noter?label=rilis&color=147E82)](https://github.com/ICR-1/trifer-noter/releases/latest)
+[![Rilis](https://img.shields.io/github/v/release/TippedLeader110/trifer-noter?label=rilis%20pratinjau&color=147E82)](https://github.com/TippedLeader110/trifer-noter/releases/tag/v1.3.0-speaker-diarization-preview.1)
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![Arsitektur](https://img.shields.io/badge/arm64--v8a-24292F)
 ![Offline](https://img.shields.io/badge/transkripsi-offline-147E82)
 [![Lisensi](https://img.shields.io/badge/lisensi-Apache--2.0-147E82)](LICENSE)
 
-[![Unduh APK](https://img.shields.io/badge/Unduh%20APK-147E82?style=for-the-badge&logo=android&logoColor=white)](https://github.com/ICR-1/trifer-noter/releases/latest)
+[![Unduh APK](https://img.shields.io/badge/Unduh%20APK-147E82?style=for-the-badge&logo=android&logoColor=white)](https://github.com/TippedLeader110/trifer-noter/releases/download/v1.3.0-speaker-diarization-preview.1/app-debug.apk)
 
 **[Bahasa Indonesia](#bahasa-indonesia)** · **[English](#english)** · **[Spesifikasi](#spesifikasi)** · **[Kredit](#kredit-dan-lisensi)**
 
@@ -33,6 +33,22 @@ Transkripsi langsung (live) berjalan **di HP-mu sendiri, tanpa internet**.<br>
 ## Catatan rapat tanpa mengetik
 
 Untuk rapat kantor, kuliah dosen, dan presentasi yang terlalu cepat untuk dicatat. Tekan rekam, dan teks muncul saat orang bicara. Setelah selesai, kirim transkripnya ke aplikasi AI favoritmu untuk dirangkum.
+
+## Tentang fork ini
+
+Saya mem-fork Trifer Noter untuk kebutuhan pribadi karena saya membutuhkan **pemisahan pembicara** (*speaker diarization*) pada rekaman rapat. Tujuannya agar transkrip menunjukkan siapa yang berbicara, mengenali pembicara yang kembali berbicara, dan membantu saya membaca percakapan dengan lebih jelas.
+
+Saya menggunakan AI sebagai alat bantu dalam proses modifikasi dan pengembangan fitur ini. Hasilnya tetap saya uji melalui build dan tes yang tersedia. Akurasi pada percakapan nyata, terutama bahasa Indonesia, tetap perlu diuji di perangkat Android.
+
+### Fitur pemisahan pembicara
+
+- Pemrosesan dilakukan **secara lokal setelah rekaman selesai** atau setelah audio diimpor. Model hanya diunduh ketika fitur digunakan pertama kali.
+- Pembicara diberi label konsisten dalam satu rekaman. Nama dapat diubah, pembicara dapat digabung, dan label segmen dapat dikoreksi secara manual.
+- Teks transkrip asli dipertahankan. Jika satu segmen mencakup beberapa pembicara, semua pembicara yang terdeteksi ditampilkan karena transkrip belum memiliki penanda waktu per kata.
+- Hasil dapat diekspor ke TXT, Markdown, JSON, atau SRT. Nama pembicara bisa disertakan saat berbagi ke aplikasi AI melalui tindakan yang dipilih pengguna.
+- Fitur ini belum mendeteksi pembicara secara langsung saat merekam. Hasil dapat kurang tepat untuk percakapan tumpang tindih, interupsi pendek, atau suara yang mirip.
+
+Panduan model, ukuran unduhan, pemeriksaan integritas, cara pakai, migrasi database, dan batasan teknis tersedia di [`docs/diarization.md`](docs/diarization.md). Untuk mencoba APK pratinjau, gunakan [rilis fork ini](https://github.com/TippedLeader110/trifer-noter/releases/tag/v1.3.0-speaker-diarization-preview.1).
 
 | Yang kamu butuhkan | Yang dilakukan Trifer Noter |
 | :--- | :--- |
@@ -170,6 +186,14 @@ Dokumen lain: [`docs/benchmark.md`](docs/benchmark.md) (pemilihan mesin suara).
 ## English
 
 **Trifer Noter** is a free, open-source Android app that records meetings, lectures and presentations in **Indonesian** and transcribes them **live, on your device, offline**. When you are done, send the transcript to the AI app of your choice for a summary. No account, no ads, no trackers.
+
+### About this fork
+
+I forked Trifer Noter for personal use because I need **speaker diarization** in meeting recordings. The goal is to show who is speaking, identify when a speaker returns, and make conversations easier for me to review.
+
+I used AI as an assistant while modifying the app and developing this feature. I ran the available builds and tests. Accuracy in real conversations, especially Indonesian speech, still needs testing on Android devices.
+
+This fork adds offline post-recording diarization for recordings and imported audio, editable speaker names, merging and manual segment corrections, plus TXT, Markdown, JSON and SRT exports. Text remains intact when timestamps cannot reliably separate speakers within a segment. Live diarization is not included yet. See [`docs/diarization.md`](docs/diarization.md) for model details, installation, migration and limitations. The preview APK is available from [this fork's release](https://github.com/TippedLeader110/trifer-noter/releases/tag/v1.3.0-speaker-diarization-preview.1).
 
 - **Record up to 3 hours** with a foreground notification, pause and bookmarks.
 - **Live on-device transcription** (sherpa-onnx). Audio and text never leave your phone.
