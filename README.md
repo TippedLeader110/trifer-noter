@@ -47,6 +47,7 @@ Saya menggunakan AI sebagai alat bantu dalam proses modifikasi dan pengembangan 
 - Teks transkrip asli dipertahankan. Label ditentukan dari durasi irisan timestamp dan segmen ambigu tetap ditandai **Tidak diketahui**. Aplikasi tidak mengarang timestamp per kata atau memotong teks secara spekulatif.
 - Ambang klaster, cakupan minimum, jumlah pembicara, dan opsi pengisian dari speaker terdekat dapat diatur sebelum pemrosesan. Hasil lama bisa diselaraskan ulang dari timestamp tanpa menjalankan Whisper atau model speaker lagi.
 - Hasil dapat diekspor ke TXT, Markdown, JSON, atau SRT. Nama pembicara bisa disertakan saat berbagi ke aplikasi AI melalui tindakan yang dipilih pengguna.
+- Diagnostik speaker dapat diekspor lokal sebagai JSON atau CSV, termasuk durasi aktivitas, timeline giliran, rasio cakupan temporal, serta metode penetapan tiap segmen.
 - Fitur ini belum mendeteksi pembicara secara langsung saat merekam. Hasil dapat kurang tepat untuk percakapan tumpang tindih, interupsi pendek, atau suara yang mirip.
 
 Panduan model, ukuran unduhan, pemeriksaan integritas, cara pakai, migrasi database, dan batasan teknis tersedia di [`docs/diarization.md`](docs/diarization.md). Untuk mencoba APK pratinjau, gunakan [rilis fork ini](https://github.com/TippedLeader110/trifer-noter/releases/tag/v1.3.0-speaker-diarization-preview.1).

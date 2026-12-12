@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -163,6 +164,19 @@ fun HomeContent(
     val extra = TriferTheme.extra
     var diarization by remember { mutableStateOf(diarizationPrefs.read()) }
     fun updateDiarization(next: DiarizationSettings) { diarization = next.validated(); diarizationPrefs.write(diarization) }
+    var recordingQuery by remember { mutableStateOf("") }
+    var recordingFilter by remember { mutableStateOf("Semua") }
+    val visibleRecordings = remember(recordings, recordingQuery, recordingFilter) {
+        recordings.filter { rec ->
+            rec.title.contains(recordingQuery, ignoreCase = true) && when (recordingFilter) {
+                "Selesai" -> rec.status == RecordingStatus.SELESAI.name || rec.status == RecordingStatus.TERHENTI.name
+                "Proses" -> rec.status in setOf(RecordingStatus.MEREKAM.name, RecordingStatus.MENTRANSKRIP.name,
+                    RecordingStatus.FINALISASI.name, RecordingStatus.MERAPIKAN.name)
+                "Gagal" -> rec.status == RecordingStatus.GAGAL.name
+                else -> true
+            }
+        }
+    }
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -219,23 +233,40 @@ fun HomeContent(
                                 }
                             }
                             Text("Jumlah pembicara: ${if (diarization.speakerCount == 0) "Otomatis" else diarization.speakerCount}")
-                            Slider(diarization.speakerCount.toFloat(), { updateDiarization(diarization.copy(speakerCount = it.toInt())) }, valueRange = 0f..8f, steps = 7)
+                            Slider(diarization.speakerCount.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", speakerCount = it.toInt())) }, valueRange = 0f..8f, steps = 7)
                             OutlinedTextField(diarization.threshold.toString(), { value -> value.toFloatOrNull()?.let { updateDiarization(diarization.copy(preset = "Custom", threshold = it)) } },
                                 label = { Text("Threshold 0–2") }, singleLine = true)
                             Text("Ambang cosine. Nilai lebih tinggi mengizinkan jarak suara yang lebih besar dalam satu kelompok.", style = MaterialTheme.typography.bodySmall)
-                            Slider(diarization.threshold, { updateDiarization(diarization.copy(threshold = it)) }, valueRange = 0f..2f)
+                            Slider(diarization.threshold, { updateDiarization(diarization.copy(preset = "Custom", threshold = it)) }, valueRange = 0f..2f)
                             Text("Cakupan minimum ${(diarization.minimumCoverage * 100).toInt()}%")
-                            Slider(diarization.minimumCoverage.toFloat(), { updateDiarization(diarization.copy(minimumCoverage = it.toDouble())) }, valueRange = 0f..1f)
+                            Slider(diarization.minimumCoverage.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", minimumCoverage = it.toDouble())) }, valueRange = 0f..1f)
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                androidx.compose.material3.Switch(diarization.fillNearest, { updateDiarization(diarization.copy(fillNearest = it)) })
+                                androidx.compose.material3.Switch(diarization.fillNearest, { updateDiarization(diarization.copy(preset = "Custom", fillNearest = it)) })
                                 Text("Gunakan pembicara terdekat saat tidak ada irisan")
                             }
                             if (diarization.fillNearest) {
                                 Text("Jarak maksimum ${diarization.maxNearestMs} ms")
-                                Slider(diarization.maxNearestMs.toFloat(), { updateDiarization(diarization.copy(maxNearestMs = it.toLong())) }, valueRange = 0f..5000f)
+                                Slider(diarization.maxNearestMs.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", maxNearestMs = it.toLong())) }, valueRange = 0f..5000f)
                             }
                             Text("Min active ratio belum didukung Sherpa 1.13.8", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             TextButton(onClick = { updateDiarization(DiarizationSettings(enabled = diarization.enabled)) }) { Text("Atur ulang") }
+                        }
+                    }
+                }
+            }
+            if (recordings.isNotEmpty()) {
+                item(key = "recording-search") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(recordingQuery, { recordingQuery = it }, modifier = Modifier.fillMaxWidth(),
+                            singleLine = true, label = { Text("Cari rekaman") })
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf("Semua", "Selesai", "Proses", "Gagal")) { filter ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = recordingFilter == filter,
+                                    onClick = { recordingFilter = filter },
+                                    label = { Text(filter) },
+                                )
+                            }
                         }
                     }
                 }
@@ -257,8 +288,13 @@ fun HomeContent(
             }
             if (recordings.isEmpty()) {
                 item(key = "empty") { EmptyState(onRecordClick, onImportClick) }
+            } else if (visibleRecordings.isEmpty()) {
+                item(key = "no-search-results") {
+                    Text("Tidak ada rekaman yang cocok.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                }
             } else {
-                val groups = groupByDate(recordings, nowMs)
+                val groups = groupByDate(visibleRecordings, nowMs)
                 for ((labelRes, labelText, list) in groups) {
                     item(key = "g-$labelText") {
                         Text(

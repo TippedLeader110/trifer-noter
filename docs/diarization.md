@@ -6,7 +6,7 @@
 2. Untuk audio yang sudah ditranskripsi, buka detail dan tekan **Deteksi pembicara**. Ini menjalankan model diarization tanpa mengulang Whisper. Menekan **Rapikan** dengan pengaturan aktif menjalankan Whisper lebih dulu lalu diarization; Whisper ditutup sebelum Sherpa memuat modelnya.
 3. **Selaraskan ulang** menghitung ulang label dari interval speaker yang tersimpan, memakai cakupan dan nearest yang sedang dipilih, tanpa inferensi. **Deteksi ulang** menjalankan Sherpa lagi. Hasil lama dipertahankan jika deteksi ulang gagal. **Rapikan** menjalankan transkripsi ulang secara eksplisit.
 4. Ketuk nama untuk mengganti nama atau menggabungkan pembicara. Ketuk label segmen untuk memilih nama, kembali ke otomatis, atau memilih **Tidak diketahui**. Koreksi manual disimpan lokal dan diutamakan pada penyelarasan.
-5. Ekspor TXT, Markdown, JSON, atau SRT melalui pemilih berkas Android. Nama bisa dimatikan. Di **Kirim ke AI**, aktifkan nama dan waktu untuk menyertakannya. Hanya tindakan berbagi pengguna yang meneruskan teks ke aplikasi lain.
+5. Ekspor TXT, Markdown, JSON, atau SRT melalui pemilih berkas Android. Nama bisa dimatikan. Menu yang sama menyediakan diagnostik JSON/CSV: ringkasan speaker, durasi aktivitas, timeline giliran, parameter model, dan metode/rasio cakupan tiap segmen. Di **Kirim ke AI**, aktifkan nama dan waktu untuk menyertakannya. Hanya tindakan berbagi pengguna yang meneruskan teks ke aplikasi lain.
 
 ### Pengaturan dan interpretasi
 

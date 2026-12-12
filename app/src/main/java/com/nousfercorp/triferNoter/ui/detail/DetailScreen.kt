@@ -243,9 +243,9 @@ fun DetailScreen(
 
             if (segments.isNotEmpty() || progress != null) {
                 item {
-                    SpeakerPanel(viewModel, alignedSpeakers to speakerState.second, segments, canRefine, progress,
+                    SpeakerPanel(viewModel, alignedSpeakers to speakerState.second, segments, current.durationMs, canRefine, progress,
                         detectSpeakers, { checked -> viewModel.updateConfig { it.copy(enabled = checked) } },
-                        speakerLimit, { value -> viewModel.updateConfig { it.copy(speakerCount = value.toIntOrNull() ?: 0) } })
+                        speakerLimit, { value -> viewModel.updateConfig { it.copy(preset = "Custom", speakerCount = value.toIntOrNull() ?: 0) } })
                 }
             }
             if (bookmarks.isNotEmpty()) {

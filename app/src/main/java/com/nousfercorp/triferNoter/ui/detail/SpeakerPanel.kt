@@ -55,7 +55,7 @@ fun SpeakerLabel(data: Speakers, s: Segment, vm: DetailViewModel, enabled: Boole
 
 @Composable
 fun SpeakerPanel(vm: DetailViewModel, state: Pair<Speakers, String>, rows: List<Segment>,
-                 available: Boolean, progress: String?, enabled: Boolean, toggle: (Boolean) -> Unit,
+                 audioDurationMs: Long, available: Boolean, progress: String?, enabled: Boolean, toggle: (Boolean) -> Unit,
                  count: String, setCount: (String) -> Unit) {
     val (data, status) = state
     val context = LocalContext.current
@@ -95,20 +95,20 @@ fun SpeakerPanel(vm: DetailViewModel, state: Pair<Speakers, String>, rows: List<
                     if (advanced) {
                         Text("Jumlah pembicara (0 = otomatis)")
                         OutlinedTextField(count, { if (it.length <= 2 && it.all(Char::isDigit)) setCount(it) }, singleLine = true)
-                        OutlinedTextField(threshold.toString(), { it.toFloatOrNull()?.let { value -> vm.updateConfig { cfg -> cfg.copy(threshold = value) } } },
+                        OutlinedTextField(threshold.toString(), { it.toFloatOrNull()?.let { value -> vm.updateConfig { cfg -> cfg.copy(preset = "Custom", threshold = value) } } },
                             label = { Text("Threshold cosine (0–2)") }, singleLine = true)
                         Text("Nilai lebih tinggi mengizinkan jarak suara lebih besar dalam satu kelompok.", style = MaterialTheme.typography.bodySmall)
-                        Slider(threshold, { value -> vm.updateConfig { it.copy(threshold = value) } }, valueRange = 0f..2f)
+                        Slider(threshold, { value -> vm.updateConfig { it.copy(preset = "Custom", threshold = value) } }, valueRange = 0f..2f)
                         Text("Cakupan minimum ${(settings.minimumCoverage * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
-                        Slider(settings.minimumCoverage.toFloat(), { value -> vm.updateConfig { it.copy(minimumCoverage = value.toDouble()) } })
+                        Slider(settings.minimumCoverage.toFloat(), { value -> vm.updateConfig { it.copy(preset = "Custom", minimumCoverage = value.toDouble()) } })
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Switch(settings.fillNearest, { checked -> vm.updateConfig { it.copy(fillNearest = checked) } })
+                            Switch(settings.fillNearest, { checked -> vm.updateConfig { it.copy(preset = "Custom", fillNearest = checked) } })
                             Spacer(Modifier.width(8.dp))
                             Text("Pembicara terdekat saat tidak ada irisan")
                         }
                         if (settings.fillNearest) {
                             Text("Jarak maksimum ${settings.maxNearestMs} ms")
-                            Slider(settings.maxNearestMs.toFloat(), { value -> vm.updateConfig { it.copy(maxNearestMs = value.toLong()) } }, valueRange = 0f..5000f)
+                            Slider(settings.maxNearestMs.toFloat(), { value -> vm.updateConfig { it.copy(preset = "Custom", maxNearestMs = value.toLong()) } }, valueRange = 0f..5000f)
                         }
                         Text("Min active ratio tidak tersedia pada Sherpa-ONNX 1.13.8.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton({ vm.process(dir, 0, remove = true) }) { Text("Hapus model pembicara") }
@@ -128,7 +128,7 @@ fun SpeakerPanel(vm: DetailViewModel, state: Pair<Speakers, String>, rows: List<
                         }
                     }
                 }
-                ExportMenu(data, rows)
+                ExportMenu(data, rows, settings, audioDurationMs)
             }
         }
     }
@@ -150,7 +150,7 @@ fun SpeakerPanel(vm: DetailViewModel, state: Pair<Speakers, String>, rows: List<
 }
 
 @Composable
-private fun ExportMenu(data: Speakers, rows: List<Segment>) {
+private fun ExportMenu(data: Speakers, rows: List<Segment>, settings: DiarizationSettings, audioDurationMs: Long) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var include by rememberSaveable { mutableStateOf(true) }
@@ -161,7 +161,13 @@ private fun ExportMenu(data: Speakers, rows: List<Segment>) {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use {
-                        it.write(data.export(rows, format, include))
+                        it.write(when (format) {
+                            "diagnostic-json", "diagnostic-csv" -> SpeakerDiagnostics.export(
+                                data, rows, settings, audioDurationMs,
+                                if (format == "diagnostic-json") "diagnostic-json" else "diagnostic-csv",
+                            )
+                            else -> data.export(rows, format, include)
+                        })
                     }
                 }
             }
@@ -175,11 +181,11 @@ private fun ExportMenu(data: Speakers, rows: List<Segment>) {
     Box {
         TextButton({ open = true }) { Text("Ekspor transkrip") }
         DropdownMenu(open, { open = false }) {
-            listOf("txt", "md", "json", "srt").forEach { ext ->
-                DropdownMenuItem({ Text(ext.uppercase()) }, {
+            listOf("txt", "md", "json", "srt", "diagnostic-json", "diagnostic-csv").forEach { ext ->
+                DropdownMenuItem({ Text(when (ext) { "diagnostic-json" -> "Diagnostik JSON"; "diagnostic-csv" -> "Diagnostik CSV"; else -> ext.uppercase() }) }, {
                     open = false
                     format = ext
-                    save.launch("Transkrip.$ext")
+                    save.launch(if (ext.startsWith("diagnostic-")) "Diagnostik-pembicara.${ext.removePrefix("diagnostic-")}" else "Transkrip.$ext")
                 })
             }
         }

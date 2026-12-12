@@ -62,6 +62,7 @@ import com.nousfercorp.triferNoter.recording.RecState
 import com.nousfercorp.triferNoter.recording.RecordingController
 import com.nousfercorp.triferNoter.recording.RecordingLimits
 import com.nousfercorp.triferNoter.recording.RecordingService
+import com.nousfercorp.triferNoter.speaker.DiarizationPreferences
 import com.nousfercorp.triferNoter.ui.theme.TriferTheme
 import com.nousfercorp.triferNoter.util.formatClock
 import kotlin.math.sqrt
@@ -77,6 +78,7 @@ fun RecordScreen(
 ) {
     val context = LocalContext.current
     val state by RecordingController.state.collectAsState()
+    val diarizationEnabled = remember(context) { DiarizationPreferences(context).read().enabled }
 
     // Selesai merekam (atau gagal): tampilkan galat bila ada, lalu kembali ke Beranda.
     LaunchedEffect(state.lastFinishedId, state.error, state.phase) {
@@ -107,6 +109,7 @@ fun RecordScreen(
         },
         onStop = { RecordingService.send(context, RecordingService.ACTION_STOP) },
         modifier = modifier,
+        diarizationEnabled = diarizationEnabled,
     )
 }
 
@@ -119,6 +122,7 @@ fun RecordContent(
     onPauseResume: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    diarizationEnabled: Boolean = false,
 ) {
     val extra = TriferTheme.extra
     val recording = state.phase == Phase.RECORDING
@@ -189,6 +193,11 @@ fun RecordContent(
                 color = extra.recording,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             )
+            if (diarizationEnabled) {
+                Text("Setelah berhenti, buka rekaman dan pilih Deteksi pembicara.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center)
+            }
             Spacer(Modifier.height(20.dp))
 
             if (state.nearLimit) {

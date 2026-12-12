@@ -66,6 +66,22 @@ class SpeakerTest {
         assertEquals(1.0, DiarizationSettings(minimumCoverage = 2.0).validated().minimumCoverage, 0.0)
     }
 
+    @Test fun diagnosticsExportActualAssignmentMethodsAndActivity() {
+        val near = Segment(98, 1, 3500, 4000, "Baru selesai")
+        val unknown = Segment(99, 1, 5000, 6000, "Tidak ada suara")
+        val json = JSONObject(SpeakerDiagnostics.export(data, listOf(s, near, unknown),
+            DiarizationSettings(enabled = true, fillNearest = true), 12000, "diagnostic-json"))
+        assertEquals(12000L, json.getLong("audio_duration_ms"))
+        assertEquals(1, json.getInt("unknown_segment_count"))
+        assertEquals(1000L, json.getLong("unknown_transcription_duration_ms"))
+        assertEquals("Pyannote 3.0 INT8", json.getString("model_segmentation"))
+        val rows = json.getJSONArray("transcript_assignments")
+        assertEquals("overlap", rows.getJSONObject(0).getString("assignment_method"))
+        assertEquals("nearest", rows.getJSONObject(1).getString("assignment_method"))
+        assertTrue(SpeakerDiagnostics.export(data, listOf(s), DiarizationSettings(), 3000,
+            "diagnostic-csv").contains("coverage_ratio"))
+    }
+
     @Test fun uncertainSilenceAndReturnAfterThreeHours() {
         assertTrue(data.labels(1, 3000, 5000).isEmpty())
         assertTrue(data.labels(1, 2900, 5000).isEmpty())
