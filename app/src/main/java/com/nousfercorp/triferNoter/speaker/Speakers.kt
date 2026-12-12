@@ -23,6 +23,15 @@ data class Speakers(
         )
     }
 
+    // Prefix maxima allow binary search even when speakers overlap.
+    private val lastEnd by lazy {
+        var end = 0L
+        LongArray(turns.size) { i ->
+            end = maxOf(end, turns[i].end)
+            end
+        }
+    }
+
     // Segments have no word times. Keep the original text intact even for mixed speech.
     fun labels(segment: Long, start: Long, end: Long): List<Person> {
         edits[segment]?.let { id -> return people.filter { it.id == id } }
@@ -30,7 +39,14 @@ data class Speakers(
         var coverage = 0L
         var cursor = start
         val ids = linkedSetOf<Int>()
-        for (turn in turns) {
+        var low = 0
+        var high = turns.size
+        while (low < high) {
+            val mid = (low + high) / 2
+            if (lastEnd[mid] <= start) low = mid + 1 else high = mid
+        }
+        for (i in low until turns.size) {
+            val turn = turns[i]
             if (turn.start >= end) break
             if (turn.end <= start) continue
             val until = minOf(end, turn.end)

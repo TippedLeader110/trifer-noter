@@ -1,0 +1,163 @@
+package com.nousfercorp.triferNoter.ui.detail
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.nousfercorp.triferNoter.data.db.Segment
+import com.nousfercorp.triferNoter.speaker.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+private fun Dot(person: Person) {
+    Box(Modifier.size(13.dp).background(Color(person.color), CircleShape))
+    Spacer(Modifier.width(8.dp))
+}
+
+@Composable
+fun SpeakerLabel(data: Speakers, s: Segment, vm: DetailViewModel, enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val names = remember(data, s) { data.labels(s.id, s.startMs, s.endMs) }
+    Box {
+        TextButton({ open = true }, enabled = enabled) {
+            names.firstOrNull()?.let { Dot(it) }
+            Text(names.label())
+        }
+        DropdownMenu(open, { open = false }) {
+            fun assign(id: Int?) {
+                vm.change { it.copy(edits = if (id == null) it.edits - s.id else it.edits + (s.id to id)) }
+                open = false
+            }
+            DropdownMenuItem({ Text("Otomatis") }, { assign(null) })
+            DropdownMenuItem({ Text("Tidak diketahui") }, { assign(-1) })
+            data.people.forEach { person ->
+                DropdownMenuItem({ Text(person.name) }, { assign(person.id) })
+            }
+        }
+    }
+}
+
+@Composable
+fun SpeakerPanel(vm: DetailViewModel, state: Pair<Speakers, String>, rows: List<Segment>,
+                 available: Boolean, progress: String?) {
+    val (data, status) = state
+    val context = LocalContext.current
+    val dir = File(context.noBackupFilesDir, "speakers")
+    var enabled by rememberSaveable { mutableStateOf(false) }
+    var count by rememberSaveable { mutableStateOf("") }
+    var editing by remember { mutableStateOf<Person?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Deteksi Pembicara", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Switch(enabled, { enabled = it }, enabled = progress == null)
+            }
+            if (progress != null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(progress)
+                TextButton({ vm.cancelDetection() }) { Text("Batalkan") }
+            } else {
+                if (status.isNotEmpty()) Text(status)
+                if (enabled) {
+                    Text("Model offline • unduhan awal 6,96 + 29,60 MB")
+                    OutlinedTextField(count, { if (it.length <= 2 && it.all(Char::isDigit)) count = it },
+                        label = { Text("Maks. pembicara (kosong = otomatis)") }, singleLine = true)
+                    Button({
+                        if (data.people.isEmpty()) vm.process(dir, count.toIntOrNull() ?: 0)
+                        else confirm = true
+                    }, enabled = available) { Text("Deteksi Pembicara") }
+                    TextButton({ vm.process(dir, 0, remove = true) }) { Text("Hapus model pembicara") }
+                }
+                data.people.forEach { person ->
+                    TextButton({ editing = person }) { Dot(person); Text(person.name) }
+                }
+            }
+            ExportMenu(data, rows)
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Deteksi ulang?") },
+        text = { Text("Jika berhasil, nama, penggabungan, dan koreksi pembicara akan diganti.") },
+        confirmButton = { TextButton({
+            confirm = false
+            vm.process(dir, count.toIntOrNull() ?: 0)
+        }) { Text("Lanjutkan") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Batal") } },
+    )
+    editing?.let { person ->
+        var name by remember(person) { mutableStateOf(person.name) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Ubah pembicara") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(name, { name = it.take(80) }, singleLine = true)
+                    data.people.filter { it != person }.forEach { target ->
+                        TextButton({
+                            vm.change { it.merge(person.id, target.id) }
+                            editing = null
+                        }) { Text("Gabungkan ke ${target.name}") }
+                    }
+                }
+            },
+            confirmButton = { TextButton({
+                vm.change { it.rename(person.id, name) }
+                editing = null
+            }, enabled = name.isNotBlank()) { Text("Simpan") } },
+        )
+    }
+}
+
+@Composable
+private fun ExportMenu(data: Speakers, rows: List<Segment>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var include by rememberSaveable { mutableStateOf(true) }
+    var format by rememberSaveable { mutableStateOf("txt") }
+    var open by remember { mutableStateOf(false) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use {
+                        it.write(data.export(rows, format, include))
+                    }
+                }
+            }
+            Toast.makeText(context, if (result.isSuccess) "Tersimpan" else "Ekspor gagal", Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (data.people.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(include, { include = it })
+        Text("Ekspor dengan nama pembicara")
+    }
+    Box {
+        TextButton({ open = true }) { Text("Ekspor transkrip") }
+        DropdownMenu(open, { open = false }) {
+            listOf("txt", "md", "json", "srt").forEach { ext ->
+                DropdownMenuItem({ Text(ext.uppercase()) }, {
+                    open = false
+                    format = ext
+                    save.launch("Transkrip.$ext")
+                })
+            }
+        }
+    }
+}

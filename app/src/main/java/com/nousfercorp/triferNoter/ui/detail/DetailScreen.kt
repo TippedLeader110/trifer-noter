@@ -87,6 +87,8 @@ fun DetailScreen(
 ) {
     val rec by viewModel.recording.collectAsState()
     val segments by viewModel.segments.collectAsState()
+    val speakerState by viewModel.speakerState.collectAsState()
+    val progress by viewModel.progress.collectAsState()
     val bookmarks by viewModel.bookmarks.collectAsState()
     var confirmDelete by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Segment?>(null) }
@@ -108,7 +110,7 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { confirmDelete = true }, enabled = current != null && !importing) {
+                    IconButton(onClick = { confirmDelete = true }, enabled = current != null && !importing && progress == null) {
                         Icon(painterResource(R.drawable.ic_hapus), contentDescription = stringResource(R.string.action_delete))
                     }
                 },
@@ -202,7 +204,7 @@ fun DetailScreen(
                 recState.phase == Phase.IDLE &&
                 current.audioPath != null &&
                 (current.status == RecordingStatus.SELESAI.name || current.status == RecordingStatus.TERHENTI.name)
-            if (canRefine) {
+            if (canRefine && progress == null) {
                 item {
                     RefineCard(
                         supported = WhisperSupport.isSupported,
@@ -214,6 +216,9 @@ fun DetailScreen(
                 }
             }
 
+            if (segments.isNotEmpty() || progress != null) {
+                item { SpeakerPanel(viewModel, speakerState, segments, canRefine, progress) }
+            }
             if (bookmarks.isNotEmpty()) {
                 item {
                     Column {
@@ -260,6 +265,9 @@ fun DetailScreen(
                 }
             } else {
                 items(segments, key = { it.id }) { s ->
+                    if (speakerState.first.people.isNotEmpty()) {
+                        SpeakerLabel(speakerState.first, s, viewModel, progress == null)
+                    }
                     SegmentRow(s, onSeek = { player.seekTo(s.startMs) }, onEdit = { editing = s })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 }

@@ -12,8 +12,9 @@ import androidx.room.RoomDatabase
         Segment::class,
         SegmentFts::class,
         Bookmark::class,
+        SpeakerRecord::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -21,9 +22,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chunkDao(): ChunkDao
     abstract fun segmentDao(): SegmentDao
     abstract fun bookmarkDao(): BookmarkDao
+    abstract fun speakerDao(): SpeakerDao
 
     companion object {
         fun build(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "trifer_noter.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "trifer_noter.db").addMigrations(SPEAKER_MIGRATION).build()
     }
 }

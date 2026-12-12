@@ -1,4 +1,5 @@
 package com.nousfercorp.triferNoter.ui.send
+import com.nousfercorp.triferNoter.speaker.label
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -82,7 +83,15 @@ fun SendToAiScreen(
 ) {
     val context = LocalContext.current
     val rec by viewModel.recording.collectAsState()
-    val segments by viewModel.segments.collectAsState()
+    val raw by viewModel.segments.collectAsState()
+    val state by viewModel.speakerState.collectAsState()
+    var include by remember { mutableStateOf(true) }
+    val segments = remember(raw, state, include) {
+        if (!include || state.first.people.isEmpty()) raw else raw.map { s ->
+            val names = state.first.labels(s.id, s.startMs, s.endMs).label()
+            s.copy(text = "$names: ${s.text}")
+        }
+    }
 
     var template by remember { mutableStateOf(prefs.template) }
     var custom by remember { mutableStateOf(prefs.customPrompt) }
@@ -194,6 +203,7 @@ fun SendToAiScreen(
             item {
                 AppCard {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        if (state.first.people.isNotEmpty()) SwitchRow("Nama pembicara", include) { include = it }
                         SwitchRow(stringResource(R.string.ai_timestamps), withTs) {
                             withTs = it
                             prefs.withTimestamps = it
