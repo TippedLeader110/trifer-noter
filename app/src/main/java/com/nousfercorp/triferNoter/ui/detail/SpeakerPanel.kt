@@ -54,29 +54,31 @@ fun SpeakerLabel(data: Speakers, s: Segment, vm: DetailViewModel, enabled: Boole
 
 @Composable
 fun SpeakerPanel(vm: DetailViewModel, state: Pair<Speakers, String>, rows: List<Segment>,
-                 available: Boolean, progress: String?) {
+                 available: Boolean, progress: String?,
+                 enabled: Boolean, toggle: (Boolean) -> Unit, count: String, setCount: (String) -> Unit) {
     val (data, status) = state
     val context = LocalContext.current
     val dir = File(context.noBackupFilesDir, "speakers")
-    var enabled by rememberSaveable { mutableStateOf(false) }
-    var count by rememberSaveable { mutableStateOf("") }
+    val notice by vm.notice.collectAsState()
     var editing by remember { mutableStateOf<Person?>(null) }
     var confirm by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Deteksi Pembicara", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Switch(enabled, { enabled = it }, enabled = progress == null)
+                Switch(enabled, toggle, enabled = progress == null)
             }
             if (progress != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(progress)
                 TextButton({ vm.cancelDetection() }) { Text("Batalkan") }
             } else {
+                if (notice.isNotEmpty()) Text(notice)
                 if (status.isNotEmpty()) Text(status)
                 if (enabled) {
+                    if (data.people.isEmpty()) Text("Jalankan sekarang atau otomatis setelah Rapikan di layar ini.")
                     Text("Model offline • unduhan awal 6,96 + 29,60 MB")
-                    OutlinedTextField(count, { if (it.length <= 2 && it.all(Char::isDigit)) count = it },
+                    OutlinedTextField(count, { if (it.length <= 2 && it.all(Char::isDigit)) setCount(it) },
                         label = { Text("Maks. pembicara (kosong = otomatis)") }, singleLine = true)
                     Button({
                         if (data.people.isEmpty()) vm.process(dir, count.toIntOrNull() ?: 0)

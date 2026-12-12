@@ -87,6 +87,8 @@ fun DetailScreen(
 ) {
     val rec by viewModel.recording.collectAsState()
     val segments by viewModel.segments.collectAsState()
+    var detectSpeakers by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var speakerLimit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val speakerState by viewModel.speakerState.collectAsState()
     val progress by viewModel.progress.collectAsState()
     val bookmarks by viewModel.bookmarks.collectAsState()
@@ -211,13 +213,22 @@ fun DetailScreen(
                         state = whisperState,
                         durationMs = current.durationMs,
                         onDownload = onDownloadWhisper,
-                        onRefine = onRefine,
+                        onRefine = {
+                            if (detectSpeakers && speakerState.first.people.isEmpty()) {
+                                viewModel.afterRefinement(java.io.File(context.noBackupFilesDir, "speakers"),
+                                    speakerLimit.toIntOrNull() ?: 0)
+                            }
+                            onRefine()
+                        },
                     )
                 }
             }
 
             if (segments.isNotEmpty() || progress != null) {
-                item { SpeakerPanel(viewModel, speakerState, segments, canRefine, progress) }
+                item {
+                    SpeakerPanel(viewModel, speakerState, segments, canRefine, progress,
+                        detectSpeakers, { detectSpeakers = it }, speakerLimit, { speakerLimit = it })
+                }
             }
             if (bookmarks.isNotEmpty()) {
                 item {

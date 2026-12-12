@@ -82,6 +82,8 @@ fun SendToAiScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val failedMessage = stringResource(R.string.ai_app_failed)
+    val copiedMessage = stringResource(R.string.ai_copied)
     val rec by viewModel.recording.collectAsState()
     val raw by viewModel.segments.collectAsState()
     val state by viewModel.speakerState.collectAsState()
@@ -138,7 +140,7 @@ fun SendToAiScreen(
                 AiApps.send(context, app.packageName, rec0.title, p.text) -> {
                     if (index !in done) done += index
                 }
-                else -> Toast.makeText(context, context.getString(R.string.ai_app_failed, app.label), Toast.LENGTH_LONG).show()
+                else -> Toast.makeText(context, failedMessage.format(app.label), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -279,7 +281,7 @@ fun SendToAiScreen(
                                 if (index !in done) done += index
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.ai_copied, part.index),
+                                    copiedMessage.format(part.index),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }

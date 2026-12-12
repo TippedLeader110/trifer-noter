@@ -15,16 +15,13 @@ import com.nousfercorp.triferNoter.data.RecordingRepository
 import com.nousfercorp.triferNoter.data.db.Bookmark
 import com.nousfercorp.triferNoter.data.db.Recording
 import com.nousfercorp.triferNoter.data.db.Segment
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 class DetailViewModel(private val repo: RecordingRepository, private val id: Long) : ViewModel() {
     private val dao = repo.db.speakerDao()
     val speakerState = dao.observe(id).map { row ->
         (row?.decode() ?: Speakers()) to row?.status.orEmpty()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Speakers() to "")
+    val notice = MutableStateFlow("")
     val progress = MutableStateFlow<String?>(null)
     private var job: Job? = null
 
@@ -37,17 +34,35 @@ class DetailViewModel(private val repo: RecordingRepository, private val id: Lon
         }
     }
 
+    private var pending: Job? = null
+
+    // Wait for Whisper to close and commit the new segments before allocating Sherpa.
+    fun afterRefinement(dir: File, count: Int) {
+        pending?.cancel()
+        val before = segments.value.map { it.id }.toSet()
+        pending = viewModelScope.launch {
+            val refining = com.nousfercorp.triferNoter.data.db.RecordingStatus.MERAPIKAN.name
+            withTimeoutOrNull(60_000) { repo.observe(id).first { it?.status == refining } } ?: return@launch
+            val done = repo.observe(id).first { it?.status != refining } ?: return@launch
+            if (done.error == null && dao.get(id)?.decode()?.people.isNullOrEmpty() &&
+                repo.observeSegments(id).first().any { it.id !in before }
+            ) process(dir, count)
+        }
+    }
+
     fun cancelDetection() = job?.cancel()
 
     fun process(dir: File, count: Int, remove: Boolean = false) {
         if (job?.isActive == true) return
-        val path = recording.value?.audioPath ?: return
+        val path = recording.value?.audioPath
+        if (!remove && path == null) return
+        notice.value = ""
         job = viewModelScope.launch(Dispatchers.IO) {
             progress.value = "Menunggu"
             try {
                 modelLock.withLock {
                     if (remove) {
-                        check(dir.deleteRecursively())
+                        notice.value = if (dir.deleteRecursively()) "Model dihapus" else "Gagal menghapus model"
                         return@withLock
                     }
                     val prior = dao.get(id) ?: Speakers().record(id, "")
@@ -61,7 +76,7 @@ class DetailViewModel(private val repo: RecordingRepository, private val id: Lon
                         report("Memeriksa model")
                         val models = SpeakerModels(dir)
                         models.install(report)
-                        val result = detect(File(path), models, count, report)
+                        val result = detect(File(checkNotNull(path)), models, count, report)
                         ensureActive()
                         dao.save(result.record(id, "Selesai"))
                     } catch (e: Exception) {
@@ -72,6 +87,10 @@ class DetailViewModel(private val repo: RecordingRepository, private val id: Lon
                         if (e is CancellationException) throw e
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice.value = "Gagal: ${e.message}"
             } finally {
                 progress.value = null
             }
