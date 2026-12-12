@@ -23,7 +23,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Build debug APK
-        run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
+        run: bash gradlew --no-daemon --max-workers=2 :app:assembleDebug
       - name: Upload APK to preview release
         env:
           GH_TOKEN: ${{ github.token }}
