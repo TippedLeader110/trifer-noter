@@ -87,6 +87,10 @@ Aplikasi ini belum diterbitkan di Play Store, jadi Android memperlakukannya seba
 
 <a id="spesifikasi"></a>
 
+### Deteksi pembicara offline (eksperimental)
+
+Buka detail rekaman atau audio impor yang sudah ditranskripsi. Aktifkan **Deteksi Pembicara**, lalu tekan tombol dengan nama yang sama. Model tambahan diunduh saat pertama kali dipakai (36,56 MB). Ketuk nama dalam daftar untuk mengganti atau menggabungkan pembicara. Ketuk label di atas segmen untuk memperbaikinya. [Panduan model, ekspor, migrasi, dan pengujian](docs/diarization.md).
+
 ## Spesifikasi
 
 | | |
