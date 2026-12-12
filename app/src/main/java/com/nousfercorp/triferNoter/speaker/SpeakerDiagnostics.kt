@@ -37,7 +37,7 @@ object SpeakerDiagnostics {
         val root = JSONObject()
             .put("audio_duration_ms", audioDurationMs)
             .put("detected_speaker_count", data.people.size)
-            .put("detected_speech_duration_ms", activity.values.sum())
+            .put("detected_speech_duration_ms", unionDuration(data.turns))
             .put("unknown_segment_count", unknown.size)
             .put("unknown_transcription_duration_ms", unknown.sumOf { (row, _) -> (row.endMs - row.startMs).coerceAtLeast(0) })
             .put("overlap_assignment_count", overlap)
