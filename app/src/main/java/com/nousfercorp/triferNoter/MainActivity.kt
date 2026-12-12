@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
             TriferNoterTheme {
                 val navController = rememberNavController()
                 val aiPrefs = remember { AiPrefs(applicationContext) }
+                val diarizationPrefs = remember { com.nousfercorp.triferNoter.speaker.DiarizationPreferences(applicationContext) }
                 var micDenied by remember { mutableStateOf(false) }
                 val modelState by container.modelStore.state.collectAsState()
                 val whisperState by container.whisperModel.state.collectAsState()
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
                         )
                         HomeScreen(
                             viewModel = vm,
+                            diarizationPrefs = diarizationPrefs,
                             micDenied = micDenied,
                             onOpenRecording = { id -> navController.navigate("$ROUTE_DETAIL/$id") },
                             modelState = modelState,
@@ -135,7 +137,7 @@ class MainActivity : ComponentActivity() {
                         val id = entry.arguments?.getLong("id") ?: return@composable
                         val vm: DetailViewModel = viewModel(
                             key = "detail-$id",
-                            factory = DetailViewModel.Factory(container.recordings, id),
+                            factory = DetailViewModel.Factory(container.recordings, id, diarizationPrefs),
                         )
                         DetailScreen(
                             viewModel = vm,
@@ -154,7 +156,7 @@ class MainActivity : ComponentActivity() {
                         val id = entry.arguments?.getLong("id") ?: return@composable
                         val vm: DetailViewModel = viewModel(
                             key = "send-$id",
-                            factory = DetailViewModel.Factory(container.recordings, id),
+                            factory = DetailViewModel.Factory(container.recordings, id, diarizationPrefs),
                         )
                         SendToAiScreen(
                             viewModel = vm,

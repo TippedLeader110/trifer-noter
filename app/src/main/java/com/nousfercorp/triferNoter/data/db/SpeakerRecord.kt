@@ -26,6 +26,12 @@ data class SpeakerRecord(@PrimaryKey val recordingId: Long, val status: String, 
             data.rows(0).map { Person(it.getInt(0), it.getString(1), it.getInt(2)) },
             data.rows(1).map { Turn(it.getLong(0), it.getLong(1), it.getInt(2)) },
             data.rows(2).associate { it.getLong(0) to it.getInt(1) },
+            data.optBoolean(3, false),
+            data.optDouble(4, 0.25),
+            data.optLong(5, 1000),
+            data.optDouble(6, 0.9).toFloat(),
+            data.optInt(7, 0),
+            data.optLong(8, 0),
         )
     }
 
@@ -37,7 +43,7 @@ data class SpeakerRecord(@PrimaryKey val recordingId: Long, val status: String, 
 fun Speakers.record(id: Long, status: String) = SpeakerRecord(id, status, JSONArray()
     .put(JSONArray(people.map { listOf(it.id, it.name, it.color) }))
     .put(JSONArray(turns.map { listOf(it.start, it.end, it.id) }))
-    .put(JSONArray(edits.map { listOf(it.key, it.value) })).toString())
+    .put(JSONArray(edits.map { listOf(it.key, it.value) })).put(fillNearest).put(minimumCoverage).put(maxNearestMs).put(clusteringThreshold).put(requestedSpeakerCount).put(processedAtMs).toString())
 
 @Dao
 interface SpeakerDao {

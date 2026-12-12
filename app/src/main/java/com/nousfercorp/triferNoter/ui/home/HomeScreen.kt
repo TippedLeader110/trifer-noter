@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +39,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nousfercorp.triferNoter.R
 import com.nousfercorp.triferNoter.asr.ModelState
+import com.nousfercorp.triferNoter.speaker.DiarizationPreferences
+import com.nousfercorp.triferNoter.speaker.DiarizationSettings
 import com.nousfercorp.triferNoter.data.db.Recording
 import com.nousfercorp.triferNoter.data.db.RecordingStatus
 import com.nousfercorp.triferNoter.importer.ImportController
@@ -81,6 +86,7 @@ private val monthFormat: DateTimeFormatter =
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
+    diarizationPrefs: DiarizationPreferences,
     micDenied: Boolean,
     onRecordClick: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -99,6 +105,7 @@ fun HomeScreen(
     var toDelete by remember { mutableStateOf<Recording?>(null) }
 
     HomeContent(
+        diarizationPrefs = diarizationPrefs,
         recordings = recordings,
         jobs = jobs,
         isRecording = isRecording,
@@ -135,6 +142,7 @@ fun HomeScreen(
 /** Tampilan Beranda tanpa ketergantungan pada ViewModel, sehingga bisa dirender dengan data contoh. */
 @Composable
 fun HomeContent(
+    diarizationPrefs: DiarizationPreferences,
     recordings: List<Recording>,
     jobs: Map<Long, JobState>,
     isRecording: Boolean,
@@ -153,6 +161,8 @@ fun HomeContent(
     nowMs: Long = System.currentTimeMillis(),
 ) {
     val extra = TriferTheme.extra
+    var diarization by remember { mutableStateOf(diarizationPrefs.read()) }
+    fun updateDiarization(next: DiarizationSettings) { diarization = next.validated(); diarizationPrefs.write(diarization) }
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -161,8 +171,9 @@ fun HomeContent(
             if (recordings.isNotEmpty() || isRecording) RecordFab(isRecording = isRecording, onClick = onRecordClick)
         },
     ) { innerPadding ->
+      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp, top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = innerPadding.calculateBottomPadding() + 104.dp,
@@ -176,6 +187,58 @@ fun HomeContent(
                     onImportClick = onImportClick,
                     onOpenAbout = onOpenAbout,
                 )
+            }
+            item(key = "speaker-config") {
+                androidx.compose.material3.Card {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Pengenalan pembicara", style = MaterialTheme.typography.titleMedium)
+                                Text("Pengaturan dipakai saat memproses rekaman", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            androidx.compose.material3.Switch(diarization.enabled, { updateDiarization(diarization.copy(enabled = it)) })
+                        }
+                        if (diarization.enabled) {
+                            var presetMenu by remember { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick = { presetMenu = true }) { Text("Preset · ${diarization.preset}") }
+                                androidx.compose.material3.DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
+                                    listOf("Default", "Sensitive", "Meeting", "Interview", "Custom").forEach { preset ->
+                                        androidx.compose.material3.DropdownMenuItem(text = { Text(preset) }, onClick = {
+                                            presetMenu = false
+                                            updateDiarization(when (preset) {
+                                                "Sensitive" -> diarization.copy(preset = preset, threshold = .7f, minimumCoverage = .10, fillNearest = false)
+                                                "Meeting" -> diarization.copy(preset = preset, threshold = .8f, minimumCoverage = .15, fillNearest = true, maxNearestMs = 800)
+                                                "Interview" -> diarization.copy(preset = preset, threshold = .9f, minimumCoverage = .25, fillNearest = false)
+                                                "Default" -> DiarizationSettings(enabled = true)
+                                                else -> diarization.copy(preset = "Custom")
+                                            })
+                                        })
+                                    }
+                                }
+                            }
+                            Text("Jumlah pembicara: ${if (diarization.speakerCount == 0) "Otomatis" else diarization.speakerCount}")
+                            Slider(diarization.speakerCount.toFloat(), { updateDiarization(diarization.copy(speakerCount = it.toInt())) }, valueRange = 0f..8f, steps = 7)
+                            OutlinedTextField(diarization.threshold.toString(), { value -> value.toFloatOrNull()?.let { updateDiarization(diarization.copy(preset = "Custom", threshold = it)) } },
+                                label = { Text("Threshold 0–2") }, singleLine = true)
+                            Text("Ambang cosine. Nilai lebih tinggi mengizinkan jarak suara yang lebih besar dalam satu kelompok.", style = MaterialTheme.typography.bodySmall)
+                            Slider(diarization.threshold, { updateDiarization(diarization.copy(threshold = it)) }, valueRange = 0f..2f)
+                            Text("Cakupan minimum ${(diarization.minimumCoverage * 100).toInt()}%")
+                            Slider(diarization.minimumCoverage.toFloat(), { updateDiarization(diarization.copy(minimumCoverage = it.toDouble())) }, valueRange = 0f..1f)
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                androidx.compose.material3.Switch(diarization.fillNearest, { updateDiarization(diarization.copy(fillNearest = it)) })
+                                Text("Gunakan pembicara terdekat saat tidak ada irisan")
+                            }
+                            if (diarization.fillNearest) {
+                                Text("Jarak maksimum ${diarization.maxNearestMs} ms")
+                                Slider(diarization.maxNearestMs.toFloat(), { updateDiarization(diarization.copy(maxNearestMs = it.toLong())) }, valueRange = 0f..5000f)
+                            }
+                            Text("Min active ratio belum didukung Sherpa 1.13.8", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { updateDiarization(DiarizationSettings(enabled = diarization.enabled)) }) { Text("Atur ulang") }
+                        }
+                    }
+                }
             }
             if (micDenied) {
                 item(key = "mic") {
@@ -214,6 +277,8 @@ fun HomeContent(
                             deletable = !active && job == null,
                             progress = job?.fraction,
                             progressLabel = if (job?.kind == JobKind.REFINE) R.string.refine_progress else R.string.import_progress,
+                            progressStage = job?.stage,
+                            progressIndeterminate = job?.indeterminate == true,
                             onClick = { onOpenRecording(r.id) },
                             onDelete = { onRequestDelete(r) },
                             onCancel = { onCancelImport(r.id) },
@@ -222,6 +287,7 @@ fun HomeContent(
                 }
             }
         }
+      }
     }
     // extra dipakai oleh komponen di bawah melalui TriferTheme; referensi ini menjaga impor tetap jelas.
     @Suppress("UNUSED_EXPRESSION") extra
@@ -392,6 +458,8 @@ private fun RecordingCard(
     deletable: Boolean,
     progress: Float?,
     @StringRes progressLabel: Int,
+    progressStage: String? = null,
+    progressIndeterminate: Boolean = false,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onCancel: () -> Unit,
@@ -426,13 +494,15 @@ private fun RecordingCard(
                 }
                 if (progress != null) {
                     Text(
-                        stringResource(progressLabel, (progress * 100).toInt()),
+                        progressStage ?: stringResource(progressLabel, (progress * 100).toInt()),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    LinearProgressIndicator(
-                        progress = { progress },
+                    if (progressIndeterminate) LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth().height(6.dp),
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    ) else LinearProgressIndicator(
+                        progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp),
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
                 }

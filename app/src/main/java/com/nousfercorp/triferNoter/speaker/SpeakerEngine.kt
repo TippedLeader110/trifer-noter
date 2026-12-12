@@ -11,14 +11,14 @@ import java.nio.ByteOrder
 
 private const val WINDOW = 60 * 16000
 
-suspend fun detect(file: File, models: SpeakerModels, count: Int, report: (String) -> Unit): Speakers {
+suspend fun detect(file: File, models: SpeakerModels, count: Int, threshold: Float = 0.9f, report: (String) -> Unit): Speakers {
     val context = currentCoroutineContext()
     val config = OfflineSpeakerDiarizationConfig(
         segmentation = OfflineSpeakerSegmentationModelConfig(
             pyannote = OfflineSpeakerSegmentationPyannoteModelConfig(models.segmentation.path),
             numThreads = 2,
         ),
-        clustering = FastClusteringConfig(threshold = 0.9f),
+        clustering = FastClusteringConfig(numClusters = if (count > 0) count else -1, threshold = threshold),
         embedding = SpeakerEmbeddingExtractorConfig(models.embedding.path, numThreads = 2),
         minDurationOff = 0.25f,
     )

@@ -21,10 +21,49 @@ class SpeakerTest {
     private val s = Segment(42, 1, 0, 3000, "Selamat pagi, Pak.")
 
     @Test fun overlapAndInterruptions() {
-        assertEquals(listOf(a, b), data.labels(1, 0, 2000))
-        assertEquals(listOf(a, b), data.labels(1, 550, 650))
+        assertEquals(listOf(a), data.labels(1, 0, 2000))
+        assertTrue(data.labels(1, 550, 650).isEmpty())
         assertEquals(listOf(a), data.labels(1, 700, 2000))
         assertEquals(listOf(b), data.labels(1, 2000, 3000))
+    }
+
+    @Test fun nearestRequiresNoOverlapAndRespectsLimit() {
+        val nearest = data.copy(fillNearest = true, maxNearestMs = 1000)
+        assertEquals("nearest", nearest.assignment(1, 3100, 3200).method)
+        assertEquals("no_overlap", nearest.assignment(1, 5000, 5100).reason)
+        assertEquals("low_coverage", nearest.assignment(1, 2900, 5000).reason)
+        assertEquals("no_overlap", data.assignment(1, 3000, 5000, minimumCoverage = 0.0).reason)
+    }
+
+    @Test fun overlapDurationIsAggregatedBySpeakerWithoutDoubleCounting() {
+        val diarization = Speakers(listOf(a, b), listOf(
+            Turn(0, 800, 0), Turn(400, 1200, 0), Turn(1200, 1800, 1),
+        ))
+        val assigned = diarization.assignment(9, 0, 1800, minimumCoverage = 0.6)
+        assertEquals(0, assigned.speakerId)
+        assertEquals(1200, assigned.overlapMs)
+        assertEquals(2.0 / 3.0, assigned.coverage, 0.0001)
+        assertEquals("low_coverage", diarization.assignment(9, 0, 1800, minimumCoverage = 0.7).reason)
+    }
+
+    @Test fun zeroCoverageNeverLabelsSilenceAndEqualSpeakersStayUnknown() {
+        val overlap = Speakers(listOf(a, b), listOf(Turn(0, 500, 0), Turn(0, 500, 1)))
+        assertEquals("tie", overlap.assignment(7, 0, 500, minimumCoverage = 0.0).reason)
+        assertEquals("no_overlap", overlap.assignment(7, 1000, 1500, minimumCoverage = 0.0).reason)
+    }
+
+    @Test fun configurationValuesAreValidatedAndNonFiniteNumbersReset() {
+        val safe = DiarizationSettings(
+            speakerCount = 99, threshold = Float.NaN, minimumCoverage = Double.POSITIVE_INFINITY,
+            maxNearestMs = -10, preset = "not-a-preset",
+        ).validated()
+        assertEquals(12, safe.speakerCount)
+        assertEquals(.9f, safe.threshold)
+        assertEquals(.25, safe.minimumCoverage, 0.0)
+        assertEquals(0L, safe.maxNearestMs)
+        assertEquals("Default", safe.preset)
+        assertEquals(0f, DiarizationSettings(threshold = -1f).validated().threshold)
+        assertEquals(1.0, DiarizationSettings(minimumCoverage = 2.0).validated().minimumCoverage, 0.0)
     }
 
     @Test fun uncertainSilenceAndReturnAfterThreeHours() {
@@ -59,7 +98,7 @@ class SpeakerTest {
         for (format in listOf("txt", "md", "srt", "json")) {
             val text = data.export(listOf(s), format, true)
             assertEquals(2, text.split(s.text).size)
-            assertTrue(text.contains("Ana / Budi"))
+            assertTrue(text.contains("Ana"))
             assertFalse(data.export(listOf(s), format, false).contains("Ana"))
             if (format == "json") assertEquals(s.text, JSONArray(text).getJSONObject(0).getString("text"))
             if (format == "srt") assertTrue(text.contains("00:00:00,000 --> 00:00:03,000"))

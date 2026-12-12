@@ -44,7 +44,8 @@ Saya menggunakan AI sebagai alat bantu dalam proses modifikasi dan pengembangan 
 
 - Pemrosesan dilakukan **secara lokal setelah rekaman selesai** atau setelah audio diimpor. Model hanya diunduh ketika fitur digunakan pertama kali.
 - Pembicara diberi label konsisten dalam satu rekaman. Nama dapat diubah, pembicara dapat digabung, dan label segmen dapat dikoreksi secara manual.
-- Teks transkrip asli dipertahankan. Jika satu segmen mencakup beberapa pembicara, semua pembicara yang terdeteksi ditampilkan karena transkrip belum memiliki penanda waktu per kata.
+- Teks transkrip asli dipertahankan. Label ditentukan dari durasi irisan timestamp dan segmen ambigu tetap ditandai **Tidak diketahui**. Aplikasi tidak mengarang timestamp per kata atau memotong teks secara spekulatif.
+- Ambang klaster, cakupan minimum, jumlah pembicara, dan opsi pengisian dari speaker terdekat dapat diatur sebelum pemrosesan. Hasil lama bisa diselaraskan ulang dari timestamp tanpa menjalankan Whisper atau model speaker lagi.
 - Hasil dapat diekspor ke TXT, Markdown, JSON, atau SRT. Nama pembicara bisa disertakan saat berbagi ke aplikasi AI melalui tindakan yang dipilih pengguna.
 - Fitur ini belum mendeteksi pembicara secara langsung saat merekam. Hasil dapat kurang tepat untuk percakapan tumpang tindih, interupsi pendek, atau suara yang mirip.
 
@@ -105,7 +106,7 @@ Aplikasi ini belum diterbitkan di Play Store, jadi Android memperlakukannya seba
 
 ### Deteksi pembicara offline (eksperimental)
 
-Buka detail rekaman atau audio impor yang sudah ditranskripsi. Aktifkan **Deteksi Pembicara**, lalu tekan tombol dengan nama yang sama. Model tambahan diunduh saat pertama kali dipakai (36,56 MB). Ketuk nama dalam daftar untuk mengganti atau menggabungkan pembicara. Ketuk label di atas segmen untuk memperbaikinya. [Panduan model, ekspor, migrasi, dan pengujian](docs/diarization.md).
+Aktifkan **Pengenalan pembicara** di Beranda sebelum merekam, mengimpor, atau menjalankan **Rapikan** agar deteksi otomatis dijalankan setelah Whisper. Untuk transkrip yang sudah ada, tekan **Deteksi pembicara** di detail; ini tidak mengulang transkripsi. Model tambahan diunduh saat pertama kali dipakai (36,56 MB). Ketuk nama untuk mengganti atau menggabungkan pembicara, atau ketuk label segmen untuk memperbaikinya. [Panduan model, pengaturan, ekspor, migrasi, dan pengujian](docs/diarization.md).
 
 ## Spesifikasi
 

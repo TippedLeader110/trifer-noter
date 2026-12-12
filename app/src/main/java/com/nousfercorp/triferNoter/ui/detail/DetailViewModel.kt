@@ -16,11 +16,37 @@ import com.nousfercorp.triferNoter.data.db.Bookmark
 import com.nousfercorp.triferNoter.data.db.Recording
 import com.nousfercorp.triferNoter.data.db.Segment
 
-class DetailViewModel(private val repo: RecordingRepository, private val id: Long) : ViewModel() {
+class DetailViewModel(private val repo: RecordingRepository, private val id: Long, private val settings: DiarizationPreferences) : ViewModel() {
     private val dao = repo.db.speakerDao()
     val speakerState = dao.observe(id).map { row ->
         (row?.decode() ?: Speakers()) to row?.status.orEmpty()
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Speakers() to "")
+    val config = MutableStateFlow(settings.read())
+    val threshold = MutableStateFlow(config.value.threshold)
+    fun updateConfig(update: (DiarizationSettings) -> DiarizationSettings) {
+        val fresh = update(config.value).validated()
+        config.value = fresh
+        threshold.value = fresh.threshold
+        settings.write(fresh)
+    }
+
+    /** Applies the current alignment settings to this recording without running either model again. */
+    fun realignSpeakers() {
+        val cfg = config.value
+        viewModelScope.launch(Dispatchers.IO) {
+            val row = dao.get(id) ?: return@launch
+            val aligned = row.decode().copy(
+                fillNearest = cfg.fillNearest,
+                minimumCoverage = cfg.minimumCoverage,
+                maxNearestMs = cfg.maxNearestMs,
+                clusteringThreshold = cfg.threshold,
+                requestedSpeakerCount = cfg.speakerCount,
+                processedAtMs = System.currentTimeMillis(),
+            )
+            dao.save(aligned.record(id, "Selesai"))
+            notice.value = "Penyelarasan diperbarui tanpa menjalankan ulang transkripsi atau deteksi."
+        }
+    }
     val notice = MutableStateFlow("")
     val progress = MutableStateFlow<String?>(null)
     private var job: Job? = null
@@ -76,7 +102,9 @@ class DetailViewModel(private val repo: RecordingRepository, private val id: Lon
                         report("Memeriksa model")
                         val models = SpeakerModels(dir)
                         models.install(report)
-                        val result = detect(File(checkNotNull(path)), models, count, report)
+                        val cfg = config.value
+                        val result = detect(File(checkNotNull(path)), models, cfg.speakerCount, cfg.threshold, report)
+                            .copy(fillNearest = cfg.fillNearest, minimumCoverage = cfg.minimumCoverage, maxNearestMs = cfg.maxNearestMs, clusteringThreshold = cfg.threshold, requestedSpeakerCount = cfg.speakerCount, processedAtMs = System.currentTimeMillis())
                         ensureActive()
                         dao.save(result.record(id, "Selesai"))
                     } catch (e: Exception) {
@@ -119,8 +147,8 @@ class DetailViewModel(private val repo: RecordingRepository, private val id: Lon
         }
     }
 
-    class Factory(private val repo: RecordingRepository, private val id: Long) : ViewModelProvider.Factory {
+    class Factory(private val repo: RecordingRepository, private val id: Long, private val settings: DiarizationPreferences) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = DetailViewModel(repo, id) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = DetailViewModel(repo, id, settings) as T
     }
 }

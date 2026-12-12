@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -87,11 +88,31 @@ fun DetailScreen(
 ) {
     val rec by viewModel.recording.collectAsState()
     val segments by viewModel.segments.collectAsState()
-    var detectSpeakers by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var speakerLimit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val settings by viewModel.config.collectAsState()
+    val detectSpeakers = settings.enabled
+    val speakerLimit = if (settings.speakerCount == 0) "" else settings.speakerCount.toString()
     val speakerState by viewModel.speakerState.collectAsState()
+    // Alignment options affect existing timestamps immediately; inference is never repeated here.
+    val alignedSpeakers = remember(speakerState, settings) {
+        speakerState.first.copy(
+            minimumCoverage = settings.minimumCoverage,
+            fillNearest = settings.fillNearest,
+            maxNearestMs = settings.maxNearestMs,
+            clusteringThreshold = settings.threshold,
+            requestedSpeakerCount = settings.speakerCount,
+        )
+    }
     val progress by viewModel.progress.collectAsState()
     val bookmarks by viewModel.bookmarks.collectAsState()
+    var transcriptQuery by remember { mutableStateOf("") }
+    var speakerFilter by remember { mutableStateOf<Int?>(null) }
+    val visibleSegments = remember(segments, transcriptQuery, speakerFilter, alignedSpeakers) {
+        segments.filter { segment ->
+            segment.text.contains(transcriptQuery, ignoreCase = true) &&
+                (speakerFilter == null || if (speakerFilter == -1) alignedSpeakers.assignment(segment.id, segment.startMs, segment.endMs).speakerId == null
+                 else alignedSpeakers.assignment(segment.id, segment.startMs, segment.endMs).speakerId == speakerFilter)
+        }
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Segment?>(null) }
     val current = rec
@@ -122,11 +143,12 @@ fun DetailScreen(
         if (current == null) return@Scaffold
         val player = rememberAudioPlayer(current.audioPath, current.durationMs)
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(inner),
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+          LazyColumn(
+            modifier = Modifier.widthIn(max = 900.dp).fillMaxSize().padding(inner),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+          ) {
             item { InfoCard(current) }
 
             importProgress[current.id]?.let { job ->
@@ -135,14 +157,15 @@ fun DetailScreen(
                     AppCard(container = MaterialTheme.colorScheme.secondaryContainer) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                stringResource(
+                                job.stage ?: stringResource(
                                     if (job.kind == JobKind.REFINE) R.string.refine_progress else R.string.import_progress,
                                     (p * 100).toInt(),
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
-                            LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                            if (job.indeterminate) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
                             TextButton(onClick = {
                                 if (job.kind == JobKind.REFINE) RefineService.cancel(context, current.id)
                                 else ImportService.cancel(context, current.id)
@@ -213,21 +236,16 @@ fun DetailScreen(
                         state = whisperState,
                         durationMs = current.durationMs,
                         onDownload = onDownloadWhisper,
-                        onRefine = {
-                            if (detectSpeakers && speakerState.first.people.isEmpty()) {
-                                viewModel.afterRefinement(java.io.File(context.noBackupFilesDir, "speakers"),
-                                    speakerLimit.toIntOrNull() ?: 0)
-                            }
-                            onRefine()
-                        },
+                        onRefine = onRefine,
                     )
                 }
             }
 
             if (segments.isNotEmpty() || progress != null) {
                 item {
-                    SpeakerPanel(viewModel, speakerState, segments, canRefine, progress,
-                        detectSpeakers, { detectSpeakers = it }, speakerLimit, { speakerLimit = it })
+                    SpeakerPanel(viewModel, alignedSpeakers to speakerState.second, segments, canRefine, progress,
+                        detectSpeakers, { checked -> viewModel.updateConfig { it.copy(enabled = checked) } },
+                        speakerLimit, { value -> viewModel.updateConfig { it.copy(speakerCount = value.toIntOrNull() ?: 0) } })
                 }
             }
             if (bookmarks.isNotEmpty()) {
@@ -266,6 +284,19 @@ fun DetailScreen(
                 }
             }
 
+            if (segments.isNotEmpty()) {
+                item {
+                    OutlinedTextField(transcriptQuery, { transcriptQuery = it }, modifier = Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text("Cari transkrip") })
+                    if (alignedSpeakers.people.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { AssistChip(onClick = { speakerFilter = null }, label = { Text("Semua") }) }
+                        items(alignedSpeakers.people, key = { it.id }) { person ->
+                            AssistChip(onClick = { speakerFilter = person.id }, label = { Text(person.name) })
+                        }
+                        item { AssistChip(onClick = { speakerFilter = -1 }, label = { Text("Tidak diketahui") }) }
+                    }
+                }
+            }
             if (segments.isEmpty()) {
                 item {
                     Text(
@@ -275,14 +306,15 @@ fun DetailScreen(
                     )
                 }
             } else {
-                items(segments, key = { it.id }) { s ->
-                    if (speakerState.first.people.isNotEmpty()) {
-                        SpeakerLabel(speakerState.first, s, viewModel, progress == null)
+                items(visibleSegments, key = { it.id }) { s ->
+                    if (alignedSpeakers.people.isNotEmpty()) {
+                        SpeakerLabel(alignedSpeakers, s, viewModel, progress == null)
                     }
                     SegmentRow(s, onSeek = { player.seekTo(s.startMs) }, onEdit = { editing = s })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 }
             }
+          }
         }
     }
 
