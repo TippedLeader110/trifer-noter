@@ -1,5 +1,13 @@
 package com.nousfercorp.triferNoter.ui.detail
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,6 +126,22 @@ fun DetailScreen(
     val current = rec
     val importProgress by ImportController.progress.collectAsState()
     val context = LocalContext.current
+    val exportScope = rememberCoroutineScope()
+    val exportAudio = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
+        val source = rec?.audioPath
+        if (uri != null && source != null) exportScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    File(source).inputStream().buffered().use { input ->
+                        checkNotNull(context.contentResolver.openOutputStream(uri, "w")).buffered().use { output ->
+                            input.copyTo(output, 64 * 1024)
+                        }
+                    }
+                }
+            }
+            Toast.makeText(context, if (result.isSuccess) "Audio berhasil disimpan" else "Gagal menyimpan audio: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+        }
+    }
     val importing = current != null && importProgress.containsKey(current.id)
     val recState by RecordingController.state.collectAsState()
 
@@ -219,6 +243,12 @@ fun DetailScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
+                        }
+                        TextButton(onClick = {
+                            val name = current.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(100).ifBlank { "Rekaman" }
+                            exportAudio.launch("$name.wav")
+                        }, enabled = current.audioPath != null && !importing && progress == null) {
+                            Text("Simpan audio WAV")
                         }
                     }
                 }

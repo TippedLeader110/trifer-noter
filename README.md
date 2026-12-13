@@ -98,6 +98,10 @@ Aplikasi ini belum diterbitkan di Play Store, jadi Android memperlakukannya seba
 
 ### Cara pakai
 
+Untuk menyimpan file suara, buka rekaman lalu ketuk **Simpan audio WAV** dan pilih folder tujuan. File disalin lewat pemilih berkas Android.
+
+Mulai preview 3, APK preview memakai kunci debug tetap agar pembaruan preview berikutnya dapat dipasang tanpa menghapus aplikasi. Kunci debug tersebut terbuka untuk umum dan hanya untuk pengujian; gunakan kunci rilis rahasia milik sendiri untuk distribusi produksi. Preview lama mungkin memakai kunci berbeda dan tidak dapat diperbarui langsung: simpan semua audio dan transkrip sebelum menghapus versi lama.
+
 1. **Rekam.** Ketuk tombol rekam di Beranda. Teks muncul langsung, dan kamu bisa menjeda atau memberi penanda.
 2. **Selesai.** Ketuk berhenti. Catatan tersimpan dan bisa dibuka kapan saja, lengkap dengan pemutar audio.
 3. **Rapikan (opsional).** Di layar catatan, jalankan **Rapikan** untuk hasil lebih akurat. Unduhan modelnya (±820 MB) hanya sekali.

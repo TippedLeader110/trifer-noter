@@ -22,6 +22,11 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      # This deliberately public debug key is solely for preview builds. Never use it for releases.
+      - name: Install consistent preview signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          cp tools/signing/preview-debug.keystore "$HOME/.android/debug.keystore"
       - name: Build debug APK
         shell: bash
         run: |
@@ -42,4 +47,4 @@ jobs:
       - name: Upload APK to preview release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload v1.3.0-speaker-diarization-preview.2 app/build/outputs/apk/debug/app-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload v1.3.0-speaker-diarization-preview.3 app/build/outputs/apk/debug/app-debug.apk --repo "$GITHUB_REPOSITORY" --clobber
