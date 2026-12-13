@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -164,6 +167,7 @@ fun HomeContent(
     val extra = TriferTheme.extra
     var diarization by remember { mutableStateOf(diarizationPrefs.read()) }
     fun updateDiarization(next: DiarizationSettings) { diarization = next.validated(); diarizationPrefs.write(diarization) }
+    var showSpeakerSettings by remember { mutableStateOf(false) }
     var recordingQuery by remember { mutableStateOf("") }
     var recordingFilter by remember { mutableStateOf("Semua") }
     val visibleRecordings = remember(recordings, recordingQuery, recordingFilter) {
@@ -203,54 +207,13 @@ fun HomeContent(
                 )
             }
             item(key = "speaker-config") {
-                androidx.compose.material3.Card {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Pengenalan pembicara", style = MaterialTheme.typography.titleMedium)
-                                Text("Pengaturan dipakai saat memproses rekaman", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            androidx.compose.material3.Switch(diarization.enabled, { updateDiarization(diarization.copy(enabled = it)) })
+                androidx.compose.material3.OutlinedCard(onClick = { showSpeakerSettings = true }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Pengaturan pembicara", style = MaterialTheme.typography.titleSmall)
+                            Text(if (diarization.enabled) "Aktif · ${diarization.preset}" else "Nonaktif", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (diarization.enabled) {
-                            var presetMenu by remember { mutableStateOf(false) }
-                            Box {
-                                TextButton(onClick = { presetMenu = true }) { Text("Preset · ${diarization.preset}") }
-                                androidx.compose.material3.DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
-                                    listOf("Default", "Sensitive", "Meeting", "Interview", "Custom").forEach { preset ->
-                                        androidx.compose.material3.DropdownMenuItem(text = { Text(preset) }, onClick = {
-                                            presetMenu = false
-                                            updateDiarization(when (preset) {
-                                                "Sensitive" -> diarization.copy(preset = preset, threshold = .7f, minimumCoverage = .10, fillNearest = false)
-                                                "Meeting" -> diarization.copy(preset = preset, threshold = .8f, minimumCoverage = .15, fillNearest = true, maxNearestMs = 800)
-                                                "Interview" -> diarization.copy(preset = preset, threshold = .9f, minimumCoverage = .25, fillNearest = false)
-                                                "Default" -> DiarizationSettings(enabled = true)
-                                                else -> diarization.copy(preset = "Custom")
-                                            })
-                                        })
-                                    }
-                                }
-                            }
-                            Text("Jumlah pembicara: ${if (diarization.speakerCount == 0) "Otomatis" else diarization.speakerCount}")
-                            Slider(diarization.speakerCount.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", speakerCount = it.toInt())) }, valueRange = 0f..8f, steps = 7)
-                            OutlinedTextField(diarization.threshold.toString(), { value -> value.toFloatOrNull()?.let { updateDiarization(diarization.copy(preset = "Custom", threshold = it)) } },
-                                label = { Text("Threshold 0–2") }, singleLine = true)
-                            Text("Ambang cosine. Nilai lebih tinggi mengizinkan jarak suara yang lebih besar dalam satu kelompok.", style = MaterialTheme.typography.bodySmall)
-                            Slider(diarization.threshold, { updateDiarization(diarization.copy(preset = "Custom", threshold = it)) }, valueRange = 0f..2f)
-                            Text("Cakupan minimum ${(diarization.minimumCoverage * 100).toInt()}%")
-                            Slider(diarization.minimumCoverage.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", minimumCoverage = it.toDouble())) }, valueRange = 0f..1f)
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                androidx.compose.material3.Switch(diarization.fillNearest, { updateDiarization(diarization.copy(preset = "Custom", fillNearest = it)) })
-                                Text("Gunakan pembicara terdekat saat tidak ada irisan")
-                            }
-                            if (diarization.fillNearest) {
-                                Text("Jarak maksimum ${diarization.maxNearestMs} ms")
-                                Slider(diarization.maxNearestMs.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", maxNearestMs = it.toLong())) }, valueRange = 0f..5000f)
-                            }
-                            Text("Min active ratio belum didukung Sherpa 1.13.8", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton(onClick = { updateDiarization(DiarizationSettings(enabled = diarization.enabled)) }) { Text("Atur ulang") }
-                        }
+                        Text("Atur", color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -324,6 +287,60 @@ fun HomeContent(
             }
         }
       }
+    }
+    if (showSpeakerSettings) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showSpeakerSettings = false }) {
+            androidx.compose.material3.Surface(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth().heightIn(max = 680.dp)) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Pengenalan pembicara", style = MaterialTheme.typography.titleMedium)
+                                Text("Pengaturan dipakai saat memproses rekaman", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            androidx.compose.material3.Switch(diarization.enabled, { updateDiarization(diarization.copy(enabled = it)) })
+                        }
+                        if (diarization.enabled) {
+                            var presetMenu by remember { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick = { presetMenu = true }) { Text("Preset · ${diarization.preset}") }
+                                androidx.compose.material3.DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
+                                    listOf("Default", "Sensitive", "Meeting", "Interview", "Custom").forEach { preset ->
+                                        androidx.compose.material3.DropdownMenuItem(text = { Text(preset) }, onClick = {
+                                            presetMenu = false
+                                            updateDiarization(when (preset) {
+                                                "Sensitive" -> diarization.copy(preset = preset, threshold = .7f, minimumCoverage = .10, fillNearest = false)
+                                                "Meeting" -> diarization.copy(preset = preset, threshold = .8f, minimumCoverage = .15, fillNearest = true, maxNearestMs = 800)
+                                                "Interview" -> diarization.copy(preset = preset, threshold = .9f, minimumCoverage = .25, fillNearest = false)
+                                                "Default" -> DiarizationSettings(enabled = true)
+                                                else -> diarization.copy(preset = "Custom")
+                                            })
+                                        })
+                                    }
+                                }
+                            }
+                            Text("Jumlah pembicara: ${if (diarization.speakerCount == 0) "Otomatis" else diarization.speakerCount}")
+                            Slider(diarization.speakerCount.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", speakerCount = it.toInt())) }, valueRange = 0f..8f, steps = 7)
+                            OutlinedTextField(diarization.threshold.toString(), { value -> value.toFloatOrNull()?.let { updateDiarization(diarization.copy(preset = "Custom", threshold = it)) } },
+                                label = { Text("Threshold 0–2") }, singleLine = true)
+                            Text("Ambang cosine. Nilai lebih tinggi mengizinkan jarak suara yang lebih besar dalam satu kelompok.", style = MaterialTheme.typography.bodySmall)
+                            Slider(diarization.threshold, { updateDiarization(diarization.copy(preset = "Custom", threshold = it)) }, valueRange = 0f..2f)
+                            Text("Cakupan minimum ${(diarization.minimumCoverage * 100).toInt()}%")
+                            Slider(diarization.minimumCoverage.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", minimumCoverage = it.toDouble())) }, valueRange = 0f..1f)
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                androidx.compose.material3.Switch(diarization.fillNearest, { updateDiarization(diarization.copy(preset = "Custom", fillNearest = it)) })
+                                Text("Gunakan pembicara terdekat saat tidak ada irisan")
+                            }
+                            if (diarization.fillNearest) {
+                                Text("Jarak maksimum ${diarization.maxNearestMs} ms")
+                                Slider(diarization.maxNearestMs.toFloat(), { updateDiarization(diarization.copy(preset = "Custom", maxNearestMs = it.toLong())) }, valueRange = 0f..5000f)
+                            }
+                            Text("Min active ratio belum didukung Sherpa 1.13.8", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { updateDiarization(DiarizationSettings(enabled = diarization.enabled)) }) { Text("Atur ulang") }
+                        }
+                    }
+            }
+        }
     }
     // extra dipakai oleh komponen di bawah melalui TriferTheme; referensi ini menjaga impor tetap jelas.
     @Suppress("UNUSED_EXPRESSION") extra
