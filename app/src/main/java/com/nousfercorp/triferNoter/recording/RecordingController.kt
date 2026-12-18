@@ -13,6 +13,7 @@ enum class LiveStatus { OFF_NO_MODEL, LOADING, ACTIVE, ERROR }
 data class RecState(
     val phase: Phase = Phase.IDLE,
     val recordingId: Long = 0,
+    val internalAudio: Boolean = false,
     val elapsedMs: Long = 0,
     /** Level suara 0..1 untuk visualisasi. */
     val level: Float = 0f,

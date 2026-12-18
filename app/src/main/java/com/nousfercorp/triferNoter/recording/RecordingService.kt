@@ -16,8 +16,12 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.StatFs
 import android.os.VibrationEffect
@@ -42,6 +46,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -66,6 +73,8 @@ class RecordingService : Service() {
     private var transcriber: LiveTranscriber? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var internalAudio = false
+    private var transcriptNotificationJob: kotlinx.coroutines.Job? = null
     @Volatile private var elapsedMs = 0L
     @Volatile private var paused = false
 
@@ -75,7 +84,7 @@ class RecordingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> startRecording()
+            ACTION_START -> startRecording(intent)
             ACTION_PAUSE -> {
                 pausedBySystem = false
                 pauseRequested = true
@@ -91,8 +100,15 @@ class RecordingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startRecording() {
+    private fun startRecording(startIntent: Intent?) {
         if (started) return
+        internalAudio = startIntent?.getBooleanExtra(EXTRA_INTERNAL_AUDIO, false) == true
+        if (internalAudio && (startIntent == null || startIntent.getIntExtra(EXTRA_PROJECTION_RESULT, 0) == 0 ||
+                startIntent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA) == null)) {
+            RecordingController.reset(error = "Izin audio perangkat tidak tersedia. Coba mulai lagi.")
+            stopSelf()
+            return
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -106,16 +122,18 @@ class RecordingService : Service() {
             this,
             NOTIF_ID,
             buildNotification(Phase.RECORDING, 0, false),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            if (internalAudio) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
         )
-        scope.launch(Dispatchers.IO) { runRecording() }
+        scope.launch(Dispatchers.IO) { runRecording(startIntent) }
     }
 
     // ---------------------------------------------------------------- perekaman
 
-    private suspend fun runRecording() {
+    private suspend fun runRecording(startIntent: Intent?) {
         var writer: WavWriter? = null
         var recorder: AudioRecord? = null
+        var projection: MediaProjection? = null
         var error: String? = null
         try {
             val free = StatFs(filesDir.absolutePath).availableBytes
@@ -134,17 +152,33 @@ class RecordingService : Service() {
             }
 
             writer = WavWriter(file)
-            recorder = createRecorder() ?: run {
-                error = getString(R.string.rec_error_mic)
-                return
+            if (internalAudio) {
+                val resultCode = startIntent!!.getIntExtra(EXTRA_PROJECTION_RESULT, 0)
+                val projectionData = startIntent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)!!
+                projection = getSystemService(MediaProjectionManager::class.java)
+                    .getMediaProjection(resultCode, projectionData)
+                projection!!.registerCallback(object : MediaProjection.Callback() {
+                    override fun onStop() { stopRequested = true }
+                }, Handler(Looper.getMainLooper()))
+                recorder = createPlaybackRecorder(projection!!) ?: run {
+                    error = "Audio perangkat tidak dapat diakses. Aplikasi konferensi mungkin memblokir capture audio."
+                    return
+                }
+            } else {
+                recorder = createRecorder() ?: run {
+                    error = getString(R.string.rec_error_mic)
+                    return
+                }
             }
 
-            requestFocus()
+            if (!internalAudio) requestFocus()
             acquireWakeLock()
             recorder.startRecording()
             RecordingController.update {
-                RecState(phase = Phase.RECORDING, recordingId = recordingId)
+                RecState(phase = Phase.RECORDING, recordingId = recordingId, internalAudio = internalAudio)
             }
+            notify(buildNotification(Phase.RECORDING, elapsedMs, false))
+            observeTranscriptForNotification()
 
             // Transkrip live berjalan di thread terpisah; perekaman tidak pernah menunggunya.
             val store = (application as NoterApp).container.modelStore
@@ -155,14 +189,12 @@ class RecordingService : Service() {
             }
 
             val buffer = ShortArray(SAMPLE_RATE / 10) // 100 ms
-            // Suara lirih (rapat ramai, pembicara jauh) dikuatkan sebelum disimpan dan ditranskripsi.
             val autoGain = AutoGain(SAMPLE_RATE)
             var lastUi = 0L
             var lastPatch = 0L
             var warned = false
 
             while (scope.isActive && !stopRequested) {
-                // Terapkan permintaan jeda/lanjut.
                 if (pauseRequested && !paused) {
                     recorder.stop()
                     paused = true
@@ -208,11 +240,36 @@ class RecordingService : Service() {
                 if (RecordingLimits.shouldStop(elapsedMs)) break
             }
         } catch (e: SecurityException) {
-            error = getString(R.string.rec_error_permission)
+            error = if (internalAudio) "Izin audio perangkat ditolak atau sudah kedaluwarsa." else getString(R.string.rec_error_permission)
         } catch (e: Exception) {
             error = e.message ?: getString(R.string.rec_error_read)
         } finally {
             finish(recorder, writer, error)
+            projection?.stop()
+        }
+    }
+
+    private fun createPlaybackRecorder(projection: MediaProjection): AudioRecord? {
+        val minBuf = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (minBuf <= 0) return null
+        val config = android.media.AudioPlaybackCaptureConfiguration.Builder(projection)
+            .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(AudioAttributes.USAGE_GAME)
+            .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+            .build()
+        val rec = AudioRecord.Builder()
+            .setAudioFormat(
+                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(SAMPLE_RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build(),
+            )
+            .setAudioPlaybackCaptureConfig(config)
+            .setBufferSizeInBytes(maxOf(minBuf * 2, SAMPLE_RATE * 2))
+            .build()
+        return if (rec.state == AudioRecord.STATE_INITIALIZED) rec else {
+            rec.release()
+            null
         }
     }
 
@@ -242,6 +299,8 @@ class RecordingService : Service() {
 
     private suspend fun finish(recorder: AudioRecord?, writer: WavWriter?, error: String?) {
         withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+            transcriptNotificationJob?.cancel()
+            transcriptNotificationJob = null
             try {
                 if (!paused) recorder?.stop()
             } catch (_: IllegalStateException) {
@@ -309,6 +368,24 @@ class RecordingService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIF_ID, n)
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class, kotlinx.coroutines.FlowPreview::class)
+    private fun observeTranscriptForNotification() {
+        transcriptNotificationJob?.cancel()
+        transcriptNotificationJob = scope.launch(Dispatchers.Default) {
+            RecordingController.state
+                .map { state -> state.livePartial.ifBlank { state.liveLines.lastOrNull().orEmpty() } }
+                .distinctUntilChanged()
+                // Teks ASR parsial dapat berubah berkali-kali per detik; batasi update notifikasi.
+                .sample(1_000)
+                .collect { text ->
+                    if (text.isNotBlank() && started && !stopRequested) {
+                        val state = RecordingController.state.value
+                        notify(buildNotification(state.phase, state.elapsedMs, state.nearLimit))
+                    }
+                }
+        }
+    }
+
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
@@ -331,26 +408,56 @@ class RecordingService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val recording = phase == Phase.RECORDING
+        val state = RecordingController.state.value
+        val transcript = state.livePartial.ifBlank { state.liveLines.lastOrNull().orEmpty() }
+        val source = if (state.internalAudio) "Audio perangkat" else "Mikrofon"
+        val content = when {
+            transcript.isNotBlank() -> transcript
+            state.liveStatus == LiveStatus.OFF_NO_MODEL -> "Model transkripsi belum tersedia"
+            state.liveStatus == LiveStatus.ERROR -> "Transkripsi live mengalami kendala"
+            else -> "Menunggu ucapan…"
+        }
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_recording)
-            .setContentTitle(getString(if (recording) R.string.rec_notif_recording else R.string.rec_notif_paused))
+            .setContentTitle("${getString(if (recording) R.string.rec_notif_recording else R.string.rec_notif_paused)} · $source")
+            .setContentText(content.take(180))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(buildString {
+                append(content)
+                append("\n\nWaktu rekam: ")
+                append(com.nousfercorp.triferNoter.util.formatClock(elapsed))
+                if (state.liveLagMs > 3_000) append("\nTranskripsi sedang mengejar audio.")
+                if (nearLimit) append("\n")
+                if (nearLimit) append(getString(R.string.rec_notif_near_limit, RecordingLimits.remainingMs(elapsed) / 60_000))
+            }))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (recording) {
             b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - elapsed)
-            b.addAction(0, getString(R.string.rec_pause), action(1, ACTION_PAUSE))
+            b.addAction(android.R.drawable.ic_media_pause, getString(R.string.rec_pause), action(1, ACTION_PAUSE))
         } else {
             b.setUsesChronometer(false).setShowWhen(false)
-            b.addAction(0, getString(R.string.rec_resume), action(2, ACTION_RESUME))
+            b.addAction(android.R.drawable.ic_media_play, getString(R.string.rec_resume), action(2, ACTION_RESUME))
         }
-        b.addAction(0, getString(R.string.rec_stop), action(3, ACTION_STOP))
-        if (nearLimit) {
-            b.setContentText(getString(R.string.rec_notif_near_limit, RecordingLimits.remainingMs(elapsed) / 60_000))
+        b.addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.rec_stop), action(3, ACTION_STOP))
+        val notification = b.build()
+        if (Build.VERSION.SDK_INT >= 36) {
+            // Android 16 Live Updates lets the system promote eligible ongoing work to a
+            // compact status surface (One UI may render that surface as Now Bar).
+            val liveUpdate = Notification.Builder.recoverBuilder(this, notification)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setRequestPromotedOngoing(recording)
+                .setShortCriticalText(if (recording) "REKAM" else "JEDA")
+            if (recording) {
+                liveUpdate.setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
+            }
+            return liveUpdate.build()
         }
-        return b.build()
+        return notification
     }
 
     private fun vibrate() {
@@ -419,10 +526,22 @@ class RecordingService : Service() {
         const val ACTION_RESUME = "com.nousfercorp.triferNoter.action.RESUME"
         const val ACTION_STOP = "com.nousfercorp.triferNoter.action.STOP"
         const val ACTION_BOOKMARK = "com.nousfercorp.triferNoter.action.BOOKMARK"
+        const val EXTRA_INTERNAL_AUDIO = "internal_audio"
+        const val EXTRA_PROJECTION_RESULT = "projection_result"
+        const val EXTRA_PROJECTION_DATA = "projection_data"
 
         fun send(context: Context, action: String) {
             val i = Intent(context, RecordingService::class.java).setAction(action)
             if (action == ACTION_START) ContextCompat.startForegroundService(context, i) else context.startService(i)
+        }
+
+        fun startInternalAudio(context: Context, resultCode: Int, data: Intent) {
+            val intent = Intent(context, RecordingService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_INTERNAL_AUDIO, true)
+                .putExtra(EXTRA_PROJECTION_RESULT, resultCode)
+                .putExtra(EXTRA_PROJECTION_DATA, data)
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 }

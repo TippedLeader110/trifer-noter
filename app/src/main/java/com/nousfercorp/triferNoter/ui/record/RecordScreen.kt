@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,6 +75,8 @@ const val WAVE_BARS = 48
 @Composable
 fun RecordScreen(
     onFinished: () -> Unit,
+    onEnterPip: () -> Unit = {},
+    pipMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -110,6 +113,8 @@ fun RecordScreen(
         onStop = { RecordingService.send(context, RecordingService.ACTION_STOP) },
         modifier = modifier,
         diarizationEnabled = diarizationEnabled,
+        onEnterPip = onEnterPip,
+        pipMode = pipMode,
     )
 }
 
@@ -123,6 +128,8 @@ fun RecordContent(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
     diarizationEnabled: Boolean = false,
+    onEnterPip: () -> Unit = {},
+    pipMode: Boolean = false,
 ) {
     val extra = TriferTheme.extra
     val recording = state.phase == Phase.RECORDING
@@ -142,6 +149,11 @@ fun RecordContent(
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (pipMode) {
+                Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LiveTranscriptCard(state = state, modifier = Modifier.fillMaxSize())
+                }
+            } else {
             Spacer(Modifier.height(16.dp))
 
             // Lencana status
@@ -185,6 +197,13 @@ fun RecordContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (recording || paused) {
+                Text(
+                    if (state.internalAudio) "Sumber: audio perangkat" else "Sumber: mikrofon",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
 
             Spacer(Modifier.height(20.dp))
             Waveform(
@@ -197,6 +216,9 @@ fun RecordContent(
                 Text("Setelah berhenti, buka rekaman dan pilih Deteksi pembicara.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center)
+            }
+            if (recording || paused) {
+                TextButton(onClick = onEnterPip) { Text("Tampilkan teks mengambang (PiP)") }
             }
             Spacer(Modifier.height(20.dp))
 
@@ -281,6 +303,7 @@ fun RecordContent(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }

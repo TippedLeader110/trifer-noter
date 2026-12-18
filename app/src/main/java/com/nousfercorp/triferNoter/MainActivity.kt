@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.app.PictureInPictureParams
+import android.media.projection.MediaProjectionManager
+import android.util.Rational
 import android.widget.Toast
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -17,8 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
@@ -47,6 +50,20 @@ import com.nousfercorp.triferNoter.ui.record.RecordScreen
 import com.nousfercorp.triferNoter.ui.theme.TriferNoterTheme
 
 class MainActivity : ComponentActivity() {
+    private var pipMode by mutableStateOf(false)
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipMode = isInPictureInPictureMode
+    }
+
+    private fun enterTranscriptPip() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+            setPictureInPictureParams(params)
+            enterPictureInPictureMode(params)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -57,6 +74,8 @@ class MainActivity : ComponentActivity() {
                 val aiPrefs = remember { AiPrefs(applicationContext) }
                 val diarizationPrefs = remember { com.nousfercorp.triferNoter.speaker.DiarizationPreferences(applicationContext) }
                 var micDenied by remember { mutableStateOf(false) }
+                var showRecordSource by remember { mutableStateOf(false) }
+                var requestInternalAfterPermission by remember { mutableStateOf(false) }
                 val modelState by container.modelStore.state.collectAsState()
                 val whisperState by container.whisperModel.state.collectAsState()
 
@@ -68,11 +87,27 @@ class MainActivity : ComponentActivity() {
                     navController.navigate(ROUTE_RECORD) { launchSingleTop = true }
                 }
 
+                val projectionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartActivityForResult(),
+                ) { result ->
+                    val data = result.data
+                    if (result.resultCode == RESULT_OK && data != null) {
+                        RecordingService.startInternalAudio(this@MainActivity, result.resultCode, data)
+                        navController.navigate(ROUTE_RECORD) { launchSingleTop = true }
+                    } else {
+                        Toast.makeText(this@MainActivity, "Izin audio perangkat dibatalkan.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions(),
                 ) { result ->
-                    // Izin notifikasi boleh ditolak; mikrofon wajib.
-                    if (result[Manifest.permission.RECORD_AUDIO] == true || hasMic()) startAndOpen() else micDenied = true
+                    if (result[Manifest.permission.RECORD_AUDIO] == true || hasMic()) {
+                        if (requestInternalAfterPermission) {
+                            requestInternalAfterPermission = false
+                            projectionLauncher.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+                        } else startAndOpen()
+                    } else micDenied = true
                 }
 
                 val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -116,8 +151,7 @@ class MainActivity : ComponentActivity() {
                                 when {
                                     RecordingController.state.value.phase != Phase.IDLE ->
                                         navController.navigate(ROUTE_RECORD) { launchSingleTop = true }
-                                    hasMic() -> startAndOpen()
-                                    else -> permissionLauncher.launch(requiredPermissions())
+                                    else -> showRecordSource = true
                                 }
                             },
                             onOpenAbout = { navController.navigate(ROUTE_ABOUT) { launchSingleTop = true } },
@@ -171,9 +205,36 @@ class MainActivity : ComponentActivity() {
                     composable(ROUTE_RECORD) {
                         RecordScreen(
                             onFinished = { navController.popBackStack(ROUTE_HOME, inclusive = false) },
+                            onEnterPip = { enterTranscriptPip() },
+                            pipMode = pipMode,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
+
+                if (showRecordSource) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showRecordSource = false },
+                        title = { androidx.compose.material3.Text("Pilih sumber audio") },
+                        text = { androidx.compose.material3.Text("Audio perangkat dapat menangkap suara media yang diizinkan aplikasi lain. Mikrofon merekam suara sekitar.") },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                showRecordSource = false
+                                if (hasMic()) startAndOpen() else permissionLauncher.launch(requiredPermissions())
+                            }) { androidx.compose.material3.Text("Mikrofon") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                showRecordSource = false
+                                if (!hasMic()) {
+                                    requestInternalAfterPermission = true
+                                    permissionLauncher.launch(requiredPermissions())
+                                } else {
+                                    projectionLauncher.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+                                }
+                            }) { androidx.compose.material3.Text("Audio perangkat") }
+                        },
+                    )
                 }
             }
         }
