@@ -14,6 +14,9 @@ data class RecState(
     val phase: Phase = Phase.IDLE,
     val recordingId: Long = 0,
     val internalAudio: Boolean = false,
+    /** Continuous duration of near-silent PCM input, used to diagnose blocked playback capture. */
+    val inputQuietMs: Long = 0,
+    val sourceSwitchError: String? = null,
     val elapsedMs: Long = 0,
     /** Level suara 0..1 untuk visualisasi. */
     val level: Float = 0f,

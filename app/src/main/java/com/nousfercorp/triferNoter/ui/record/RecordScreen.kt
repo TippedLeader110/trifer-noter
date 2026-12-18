@@ -111,6 +111,7 @@ fun RecordScreen(
             RecordingService.send(context, if (paused) RecordingService.ACTION_RESUME else RecordingService.ACTION_PAUSE)
         },
         onStop = { RecordingService.send(context, RecordingService.ACTION_STOP) },
+        onSwitchToMic = { RecordingService.send(context, RecordingService.ACTION_SWITCH_TO_MIC) },
         modifier = modifier,
         diarizationEnabled = diarizationEnabled,
         onEnterPip = onEnterPip,
@@ -130,6 +131,7 @@ fun RecordContent(
     diarizationEnabled: Boolean = false,
     onEnterPip: () -> Unit = {},
     pipMode: Boolean = false,
+    onSwitchToMic: () -> Unit = {},
 ) {
     val extra = TriferTheme.extra
     val recording = state.phase == Phase.RECORDING
@@ -212,6 +214,25 @@ fun RecordContent(
                 color = extra.recording,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             )
+            if ((recording || paused) && state.inputQuietMs >= 8_000L) {
+                NoticeCard(
+                    text = if (state.internalAudio) {
+                        "Belum ada sinyal audio perangkat. Zoom dapat membatasi capture audio rapat. Jika suara keluar dari speaker, coba Mikrofon tanpa memakai headset."
+                    } else {
+                        "Belum terdeteksi suara dari mikrofon. Pastikan mikrofon tidak dibisukan dan dekatkan perangkat ke sumber suara."
+                    },
+                    container = MaterialTheme.colorScheme.errorContainer,
+                    content = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                if (state.internalAudio && recording && !pipMode) {
+                    TextButton(onClick = onSwitchToMic) { Text("Beralih ke mikrofon") }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            state.sourceSwitchError?.let { message ->
+                NoticeCard(message, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.height(8.dp))
+            }
             if (diarizationEnabled) {
                 Text("Setelah berhenti, buka rekaman dan pilih Deteksi pembicara.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

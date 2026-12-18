@@ -12,13 +12,13 @@ Transkripsi langsung (live) berjalan **di HP-mu sendiri, tanpa internet**.<br>
 
 <p><i>Suaramu tetap di HP. Kirim ke AI hanya kalau kamu sendiri yang memilihnya.</i></p>
 
-[![Rilis](https://img.shields.io/github/v/release/TippedLeader110/trifer-noter_test?label=rilis%20pratinjau&color=147E82)](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.4)
+[![Rilis](https://img.shields.io/github/v/release/TippedLeader110/trifer-noter_test?label=rilis%20pratinjau&color=147E82)](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.5)
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![Arsitektur](https://img.shields.io/badge/arm64--v8a-24292F)
 ![Offline](https://img.shields.io/badge/transkripsi-offline-147E82)
 [![Lisensi](https://img.shields.io/badge/lisensi-Apache--2.0-147E82)](LICENSE)
 
-[![Unduh APK](https://img.shields.io/badge/Unduh%20APK-147E82?style=for-the-badge&logo=android&logoColor=white)](https://github.com/TippedLeader110/trifer-noter_test/releases/download/v1.3.0-speaker-diarization-preview.4/app-debug.apk)
+[![Unduh APK](https://img.shields.io/badge/Unduh%20APK-147E82?style=for-the-badge&logo=android&logoColor=white)](https://github.com/TippedLeader110/trifer-noter_test/releases/download/v1.3.0-speaker-diarization-preview.5/app-debug.apk)
 
 **[Bahasa Indonesia](#bahasa-indonesia)** · **[English](#english)** · **[Spesifikasi](#spesifikasi)** · **[Kredit](#kredit-dan-lisensi)**
 
@@ -52,12 +52,12 @@ Saya menggunakan AI sebagai alat bantu dalam proses modifikasi dan pengembangan 
 
 ### Audio perangkat dan teks PiP
 
-- Dari tombol rekam, pilih **Audio perangkat** lalu setujui dialog sistem Android untuk memulai capture. Sumber audio itu disimpan sebagai rekaman biasa dan masuk ke transkripsi live lokal; PiP bisa dibuka dari layar rekam melalui **Tampilkan teks mengambang (PiP)**.
+- Dari tombol rekam, pilih **Audio perangkat** lalu setujui dialog sistem Android untuk memulai capture. Sumber audio itu disimpan sebagai rekaman biasa dan masuk ke transkripsi live lokal; PiP bisa dibuka dari layar rekam melalui **Tampilkan teks mengambang (PiP)**. Jika input audio perangkat terus senyap selama delapan detik, layar rekam memberi peringatan dan menawarkan pergantian ke mikrofon tanpa menghentikan rekaman.
 - Capture audio playback Android hanya menerima audio dengan penggunaan `MEDIA`, `GAME`, atau `UNKNOWN`. Android secara khusus mengecualikan audio komunikasi/telepon, dan aplikasi sumber dapat mematikan capture. Karena itu Zoom, Teams, Meet, dan aplikasi konferensi lain **mungkin tidak mengirim audio yang bisa ditangkap**. Ini batas Android/aplikasi sumber; opsi mikrofon tetap tersedia sebagai alternatif.
 - Sistem Android meminta persetujuan capture layar/audio setiap sesi, meskipun aplikasi hanya menyimpan audio. Teks PiP menampilkan transkrip live yang tersedia; tampilannya mengikuti aturan PiP perangkat dan tidak dapat dipaksa berada di atas aplikasi lain.
 - Notifikasi rekaman menampilkan waktu, sumber audio, cuplikan teks terbaru, dan tombol jeda/lanjut serta berhenti. Pada Android 16 aplikasi meminta promosi Live Update; One UI yang mendukung dapat menampilkannya di Now Bar/area island sesuai versi perangkat dan pengaturan notifikasi. Sistem tetap menentukan tampilannya.
 
-Panduan model, ukuran unduhan, pemeriksaan integritas, cara pakai, migrasi database, dan batasan teknis tersedia di [`docs/diarization.md`](docs/diarization.md). Unduh APK dari [rilis pratinjau terbaru](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.4).
+Panduan model, ukuran unduhan, pemeriksaan integritas, cara pakai, migrasi database, dan batasan teknis tersedia di [`docs/diarization.md`](docs/diarization.md). Unduh APK dari [rilis pratinjau terbaru](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.5).
 
 | Yang kamu butuhkan | Yang dilakukan Trifer Noter |
 | :--- | :--- |
@@ -91,7 +91,7 @@ Panduan model, ukuran unduhan, pemeriksaan integritas, cara pakai, migrasi datab
 
 ## Pasang
 
-1. Unduh **`app-debug.apk`** dari [rilis pratinjau fork ini](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.4).
+1. Unduh **`app-debug.apk`** dari [rilis pratinjau fork ini](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.5).
 2. Buka berkasnya. Android akan meminta izin **memasang dari sumber ini**, izinkan sekali untuk aplikasi yang kamu pakai membukanya.
 3. Buka **Trifer Noter**, beri izin **mikrofon** dan **notifikasi**.
 4. Unduh model suara sekali (±340 MB, sebaiknya lewat Wi-Fi). Sesudah itu semuanya berjalan offline.
@@ -206,7 +206,7 @@ I forked Trifer Noter for personal use because I need **speaker diarization** in
 
 I used AI as an assistant while modifying the app and developing this feature. I ran the available builds and tests. Accuracy in real conversations, especially Indonesian speech, still needs testing on Android devices.
 
-This fork adds offline post-recording diarization for recordings and imported audio, editable speaker names, merging and manual segment corrections, plus TXT, Markdown, JSON and SRT exports. It also supports Android playback capture where the source app permits it, live transcript PiP, and recording notifications with current text and controls. Text remains intact when timestamps cannot reliably separate speakers within a segment. Live speaker diarization is not included yet. Android 16 Live Update promotion is requested for the recording notification; the OS and One UI decide whether to show it in a compact surface such as Now Bar. See [`docs/diarization.md`](docs/diarization.md) for model details, installation, migration and limitations. The preview APK is available from [this fork's latest release](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.4).
+This fork adds offline post-recording diarization for recordings and imported audio, editable speaker names, merging and manual segment corrections, plus TXT, Markdown, JSON and SRT exports. It also supports Android playback capture where the source app permits it, live transcript PiP, and recording notifications with current text and controls. Text remains intact when timestamps cannot reliably separate speakers within a segment. Live speaker diarization is not included yet. Android 16 Live Update promotion is requested for the recording notification; the OS and One UI decide whether to show it in a compact surface such as Now Bar. See [`docs/diarization.md`](docs/diarization.md) for model details, installation, migration and limitations. The preview APK is available from [this fork's latest release](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.5).
 
 - **Record up to 3 hours** with a foreground notification, pause and bookmarks.
 - **Live on-device transcription** (sherpa-onnx). Audio and text never leave your phone.
@@ -217,7 +217,7 @@ This fork adds offline post-recording diarization for recordings and imported au
 
 **Requirements:** Android 10+, 64-bit ARM, about 1.2 GB of free RAM for live transcription, and roughly 1.2 GB of storage for models (downloaded once). Verified only on the Samsung Galaxy S23 Ultra (SM-S918B).
 
-**Install:** download `app-debug.apk` from [this fork's latest preview release](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.4), allow installing from this source, and download the voice model on first launch (about 340 MB). This preview is debug-signed, not a Play Store build. The version code is incremented and the preview key is stable so compatible preview installs can update in place. Older previews signed with a different key still require reinstalling; back up local recordings before removing one.
+**Install:** download `app-debug.apk` from [this fork's latest preview release](https://github.com/TippedLeader110/trifer-noter_test/releases/tag/v1.3.0-speaker-diarization-preview.5), allow installing from this source, and download the voice model on first launch (about 340 MB). This preview is debug-signed, not a Play Store build. The version code is incremented and the preview key is stable so compatible preview installs can update in place. Older previews signed with a different key still require reinstalling; back up local recordings before removing one.
 
 **License:** Copyright © 2026 Nousfercorp, open source under the Apache License 2.0. Third-party components remain under their own licenses (see the table above).
 

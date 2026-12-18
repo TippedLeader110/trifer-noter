@@ -68,14 +68,16 @@ class RecordingService : Service() {
     @Volatile private var stopRequested = false
     @Volatile private var pauseRequested = false
     @Volatile private var pausedBySystem = false
+    @Volatile private var switchToMicRequested = false
 
     private var recordingId = 0L
     private var transcriber: LiveTranscriber? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
-    private var internalAudio = false
+    @Volatile private var internalAudio = false
     private var transcriptNotificationJob: kotlinx.coroutines.Job? = null
     @Volatile private var elapsedMs = 0L
+    @Volatile private var inputQuietMs = 0L
     @Volatile private var paused = false
 
     private val db get() = (application as NoterApp).container.database
@@ -95,9 +97,35 @@ class RecordingService : Service() {
             }
             ACTION_STOP -> stopRequested = true
             ACTION_BOOKMARK -> addBookmark()
+            ACTION_SWITCH_TO_MIC -> requestMicFallback()
             else -> if (!started) stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    private fun requestMicFallback() {
+        if (!internalAudio || switchToMicRequested) return
+        try {
+            // The user presses this while the recording screen is visible, so Android can
+            // grant the microphone foreground-service type before audio source handoff.
+            ServiceCompat.startForeground(
+                this,
+                NOTIF_ID,
+                buildNotification(RecordingController.state.value.phase, elapsedMs, RecordingController.state.value.nearLimit),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+            )
+            switchToMicRequested = true
+            RecordingController.update { it.copy(sourceSwitchError = null) }
+        } catch (_: SecurityException) {
+            RecordingController.update {
+                it.copy(sourceSwitchError = "Android tidak mengizinkan mikrofon aktif. Periksa izin mikrofon Trifer Noter.")
+            }
+        } catch (_: IllegalArgumentException) {
+            RecordingController.update {
+                it.copy(sourceSwitchError = "Perangkat ini tidak mendukung pergantian sumber saat merekam.")
+            }
+        }
     }
 
     private fun startRecording(startIntent: Intent?) {
@@ -134,6 +162,7 @@ class RecordingService : Service() {
         var writer: WavWriter? = null
         var recorder: AudioRecord? = null
         var projection: MediaProjection? = null
+        var projectionCallback: MediaProjection.Callback? = null
         var error: String? = null
         try {
             val free = StatFs(filesDir.absolutePath).availableBytes
@@ -157,9 +186,10 @@ class RecordingService : Service() {
                 val projectionData = startIntent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)!!
                 projection = getSystemService(MediaProjectionManager::class.java)
                     .getMediaProjection(resultCode, projectionData)
-                projection!!.registerCallback(object : MediaProjection.Callback() {
+                projectionCallback = object : MediaProjection.Callback() {
                     override fun onStop() { stopRequested = true }
-                }, Handler(Looper.getMainLooper()))
+                }
+                projection!!.registerCallback(projectionCallback!!, Handler(Looper.getMainLooper()))
                 recorder = createPlaybackRecorder(projection!!) ?: run {
                     error = "Audio perangkat tidak dapat diakses. Aplikasi konferensi mungkin memblokir capture audio."
                     return
@@ -195,12 +225,40 @@ class RecordingService : Service() {
             var warned = false
 
             while (scope.isActive && !stopRequested) {
+                if (switchToMicRequested && internalAudio) {
+                    switchToMicRequested = false
+                    if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder?.stop()
+                    recorder?.release()
+                    recorder = null
+                    projectionCallback?.let { callback -> projection?.unregisterCallback(callback) }
+                    projection?.stop()
+                    projection = null
+                    projectionCallback = null
+                    internalAudio = false
+                    inputQuietMs = 0
+                    ServiceCompat.startForeground(
+                        this@RecordingService,
+                        NOTIF_ID,
+                        buildNotification(RecordingController.state.value.phase, elapsedMs, RecordingController.state.value.nearLimit),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                    )
+                    val microphoneRecorder = createRecorder()
+                    if (microphoneRecorder == null) {
+                        error = getString(R.string.rec_error_mic)
+                        break
+                    }
+                    recorder = microphoneRecorder
+                    if (!paused) microphoneRecorder.startRecording()
+                    RecordingController.update { it.copy(internalAudio = false, inputQuietMs = 0, sourceSwitchError = null) }
+                    notify(buildNotification(RecordingController.state.value.phase, elapsedMs, RecordingController.state.value.nearLimit))
+                }
+                val activeRecorder = recorder ?: break
                 if (pauseRequested && !paused) {
-                    recorder.stop()
+                    activeRecorder.stop()
                     paused = true
                     publish(Phase.PAUSED, level = 0f, force = true)
                 } else if (!pauseRequested && paused) {
-                    recorder.startRecording()
+                    activeRecorder.startRecording()
                     paused = false
                     publish(Phase.RECORDING, level = 0f, force = true)
                 }
@@ -209,12 +267,19 @@ class RecordingService : Service() {
                     continue
                 }
 
-                val n = recorder.read(buffer, 0, buffer.size)
+                val n = activeRecorder.read(buffer, 0, buffer.size)
                 if (n < 0) {
                     error = getString(R.string.rec_error_read)
                     break
                 }
                 if (n == 0) continue
+                var rawPeak = 0
+                for (i in 0 until n) rawPeak = maxOf(rawPeak, abs(buffer[i].toInt()))
+                inputQuietMs = if (rawPeak < QUIET_PEAK_THRESHOLD) {
+                    inputQuietMs + n * 1000L / SAMPLE_RATE
+                } else {
+                    0L
+                }
                 autoGain.process(buffer, n)
                 writer.write(buffer, n)
                 transcriber?.feed(buffer, n)
@@ -355,6 +420,7 @@ class RecordingService : Service() {
                 phase = phase,
                 elapsedMs = elapsedMs,
                 level = level,
+                inputQuietMs = inputQuietMs,
                 pausedBySystem = phase == Phase.PAUSED && pausedBySystem,
             )
         }
@@ -373,12 +439,15 @@ class RecordingService : Service() {
         transcriptNotificationJob?.cancel()
         transcriptNotificationJob = scope.launch(Dispatchers.Default) {
             RecordingController.state
-                .map { state -> state.livePartial.ifBlank { state.liveLines.lastOrNull().orEmpty() } }
+                .map { state ->
+                    (state.livePartial.ifBlank { state.liveLines.lastOrNull().orEmpty() }) to
+                        (state.inputQuietMs >= QUIET_WARNING_MS)
+                }
                 .distinctUntilChanged()
                 // Teks ASR parsial dapat berubah berkali-kali per detik; batasi update notifikasi.
                 .sample(1_000)
-                .collect { text ->
-                    if (text.isNotBlank() && started && !stopRequested) {
+                .collect { (_, _) ->
+                    if (started && !stopRequested) {
                         val state = RecordingController.state.value
                         notify(buildNotification(state.phase, state.elapsedMs, state.nearLimit))
                     }
@@ -413,6 +482,7 @@ class RecordingService : Service() {
         val source = if (state.internalAudio) "Audio perangkat" else "Mikrofon"
         val content = when {
             transcript.isNotBlank() -> transcript
+            state.inputQuietMs >= QUIET_WARNING_MS -> "Tidak ada sinyal audio yang terdeteksi. Sumber mungkin membatasi capture."
             state.liveStatus == LiveStatus.OFF_NO_MODEL -> "Model transkripsi belum tersedia"
             state.liveStatus == LiveStatus.ERROR -> "Transkripsi live mengalami kendala"
             else -> "Menunggu ucapan…"
@@ -520,12 +590,15 @@ class RecordingService : Service() {
         private const val NOTIF_ID = 1001
         private const val UI_UPDATE_MS = 200L
         private const val HEADER_PATCH_MS = 10_000L
+        private const val QUIET_PEAK_THRESHOLD = 24
+        private const val QUIET_WARNING_MS = 8_000L
 
         const val ACTION_START = "com.nousfercorp.triferNoter.action.START"
         const val ACTION_PAUSE = "com.nousfercorp.triferNoter.action.PAUSE"
         const val ACTION_RESUME = "com.nousfercorp.triferNoter.action.RESUME"
         const val ACTION_STOP = "com.nousfercorp.triferNoter.action.STOP"
         const val ACTION_BOOKMARK = "com.nousfercorp.triferNoter.action.BOOKMARK"
+        const val ACTION_SWITCH_TO_MIC = "com.nousfercorp.triferNoter.action.SWITCH_TO_MIC"
         const val EXTRA_INTERNAL_AUDIO = "internal_audio"
         const val EXTRA_PROJECTION_RESULT = "projection_result"
         const val EXTRA_PROJECTION_DATA = "projection_data"
