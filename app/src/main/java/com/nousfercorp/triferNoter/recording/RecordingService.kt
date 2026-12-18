@@ -1,6 +1,7 @@
 package com.nousfercorp.triferNoter.recording
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -531,6 +532,7 @@ class RecordingService : Service() {
         return notification
     }
 
+    @SuppressLint("NewApi") // Runtime gate checks the Android 16 extension version before calling.
     @RequiresExtension(extension = Build.VERSION_CODES.BAKLAVA, version = 1)
     private fun buildPromotedRecordingNotification(notification: Notification, recording: Boolean): Notification {
         if (Build.VERSION.SDK_INT >= 36) {
