@@ -102,10 +102,10 @@ private val DarkColorScheme = darkColorScheme(
 
 /** Sudut lebih bulat dan konsisten: kartu 16dp, kontainer besar 24dp, tombol dan chip membulat penuh. */
 private val TriferShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(18.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(28.dp),
     extraLarge = RoundedCornerShape(32.dp),
 )
 

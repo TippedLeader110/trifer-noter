@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class RecordingRepository(private val db: AppDatabase) {
+class RecordingRepository(internal val db: AppDatabase) {
     fun observeAll(): Flow<List<Recording>> = db.recordingDao().observeAll()
 
     fun observe(id: Long): Flow<Recording?> = db.recordingDao().observeById(id)

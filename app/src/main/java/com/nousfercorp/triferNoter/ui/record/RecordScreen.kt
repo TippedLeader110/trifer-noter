@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,6 +63,7 @@ import com.nousfercorp.triferNoter.recording.RecState
 import com.nousfercorp.triferNoter.recording.RecordingController
 import com.nousfercorp.triferNoter.recording.RecordingLimits
 import com.nousfercorp.triferNoter.recording.RecordingService
+import com.nousfercorp.triferNoter.speaker.DiarizationPreferences
 import com.nousfercorp.triferNoter.ui.theme.TriferTheme
 import com.nousfercorp.triferNoter.util.formatClock
 import kotlin.math.sqrt
@@ -73,10 +75,13 @@ const val WAVE_BARS = 48
 @Composable
 fun RecordScreen(
     onFinished: () -> Unit,
+    onEnterPip: () -> Unit = {},
+    pipMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val state by RecordingController.state.collectAsState()
+    val diarizationEnabled = remember(context) { DiarizationPreferences(context).read().enabled }
 
     // Selesai merekam (atau gagal): tampilkan galat bila ada, lalu kembali ke Beranda.
     LaunchedEffect(state.lastFinishedId, state.error, state.phase) {
@@ -106,7 +111,11 @@ fun RecordScreen(
             RecordingService.send(context, if (paused) RecordingService.ACTION_RESUME else RecordingService.ACTION_PAUSE)
         },
         onStop = { RecordingService.send(context, RecordingService.ACTION_STOP) },
+        onSwitchToMic = { RecordingService.send(context, RecordingService.ACTION_SWITCH_TO_MIC) },
         modifier = modifier,
+        diarizationEnabled = diarizationEnabled,
+        onEnterPip = onEnterPip,
+        pipMode = pipMode,
     )
 }
 
@@ -119,6 +128,10 @@ fun RecordContent(
     onPauseResume: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    diarizationEnabled: Boolean = false,
+    onEnterPip: () -> Unit = {},
+    pipMode: Boolean = false,
+    onSwitchToMic: () -> Unit = {},
 ) {
     val extra = TriferTheme.extra
     val recording = state.phase == Phase.RECORDING
@@ -138,6 +151,11 @@ fun RecordContent(
                 .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (pipMode) {
+                Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LiveTranscriptCard(state = state, modifier = Modifier.fillMaxSize())
+                }
+            } else {
             Spacer(Modifier.height(16.dp))
 
             // Lencana status
@@ -181,6 +199,13 @@ fun RecordContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (recording || paused) {
+                Text(
+                    if (state.internalAudio) "Sumber: audio perangkat" else "Sumber: mikrofon",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
 
             Spacer(Modifier.height(20.dp))
             Waveform(
@@ -189,6 +214,33 @@ fun RecordContent(
                 color = extra.recording,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             )
+            if ((recording || paused) && state.inputQuietMs >= 8_000L) {
+                NoticeCard(
+                    text = if (state.internalAudio) {
+                        "Belum ada sinyal audio perangkat. Zoom dapat membatasi capture audio rapat. Jika suara keluar dari speaker, coba Mikrofon tanpa memakai headset."
+                    } else {
+                        "Belum terdeteksi suara dari mikrofon. Pastikan mikrofon tidak dibisukan dan dekatkan perangkat ke sumber suara."
+                    },
+                    container = MaterialTheme.colorScheme.errorContainer,
+                    content = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                if (state.internalAudio && recording && !pipMode) {
+                    TextButton(onClick = onSwitchToMic) { Text("Beralih ke mikrofon") }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            state.sourceSwitchError?.let { message ->
+                NoticeCard(message, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.height(8.dp))
+            }
+            if (diarizationEnabled) {
+                Text("Setelah berhenti, buka rekaman dan pilih Deteksi pembicara.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center)
+            }
+            if (recording || paused) {
+                TextButton(onClick = onEnterPip) { Text("Tampilkan teks mengambang (PiP)") }
+            }
             Spacer(Modifier.height(20.dp))
 
             if (state.nearLimit) {
@@ -272,6 +324,7 @@ fun RecordContent(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }
@@ -332,6 +385,17 @@ private fun LiveTranscriptCard(state: RecState, modifier: Modifier = Modifier) {
                 state.liveStatus == LiveStatus.LOADING && total == 0 -> stringResource(R.string.live_loading)
                 total == 0 -> stringResource(R.string.live_waiting)
                 else -> null
+            }
+            state.asrProvider?.let { provider ->
+                val providerLabel = when {
+                    state.asrProviderFallback -> "CPU · fallback NNAPI"
+                    provider == "nnapi" -> "NNAPI · akselerator ditentukan driver Android"
+                    else -> "CPU"
+                }
+                Text("Mesin ASR: $providerLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp))
             }
             if (message != null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

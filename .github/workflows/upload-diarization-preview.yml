@@ -1,0 +1,79 @@
+name: Publish speaker diarization preview APK
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing preview release to receive the built APK
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      # This deliberately public debug key is solely for preview builds. Never use it for releases.
+      - name: Install consistent preview signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          cp tools/signing/preview-debug.keystore "$HOME/.android/debug.keystore"
+      - name: Run unit tests, lint, and build APK
+        shell: bash
+        run: |
+          set +e
+          bash gradlew --no-daemon --stacktrace --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee /tmp/gradle-build.log
+          result=${PIPESTATUS[0]}
+          if (( result != 0 )); then
+            {
+              echo '## Preview validation failure'
+              echo
+              echo 'Compiler diagnostics and final Gradle output:'
+              echo '```text'
+              grep -E '(^e:| error:|Error:|Warning:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 120 || true
+            find app/build/intermediates/lint_intermediate_text_report -type f -name 'lint-results-debug.txt' -exec cat {} \; 2>/dev/null | head -n 240 || true
+              tail -n 100 /tmp/gradle-build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$result"
+      - name: Post build diagnostics to pull request
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          {
+            echo '## Preview build failure'
+            echo
+            echo 'The manually dispatched preview build failed. Compiler diagnostics:'
+            echo '```text'
+            grep -E '(^e:| error:|Error:|Warning:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 120 || true
+            find app/build/intermediates/lint_intermediate_text_report -type f -name 'lint-results-debug.txt' -exec cat {} \; 2>/dev/null | head -n 240 || true
+            echo '--- Final Gradle output ---'
+            tail -n 120 /tmp/gradle-build.log
+            echo '```'
+          } > /tmp/preview-build-failure.md
+          gh pr comment 1 --body-file /tmp/preview-build-failure.md
+      - name: Upload APK to preview release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" app/build/outputs/apk/debug/app-debug.apk --repo "$GITHUB_REPOSITORY" --clobber

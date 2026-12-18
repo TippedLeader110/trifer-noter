@@ -22,6 +22,7 @@ class LiveTranscriber(
     private val recordingId: Long,
     private val db: AppDatabase,
     private val scope: CoroutineScope,
+    private val provider: String = "cpu",
 ) {
     private val queue = Channel<ShortArray>(Channel.UNLIMITED)
     private val queuedSamples = AtomicLong(0)
@@ -45,9 +46,11 @@ class LiveTranscriber(
     }
 
     private suspend fun run() {
-        RecordingController.update { it.copy(liveStatus = LiveStatus.LOADING) }
+        RecordingController.update {
+            it.copy(liveStatus = LiveStatus.LOADING, asrProvider = null, asrProviderFallback = false)
+        }
         val asr = try {
-            StreamingAsr(modelDir)
+            StreamingAsr(modelDir, requestedProvider = provider)
         } catch (t: Throwable) { // termasuk UnsatisfiedLinkError bila pustaka native gagal dimuat
             RecordingController.update {
                 it.copy(liveStatus = LiveStatus.ERROR, liveError = t.message ?: t.javaClass.simpleName)
@@ -56,6 +59,9 @@ class LiveTranscriber(
             return
         }
         RecordingController.update { it.copy(liveStatus = LiveStatus.ACTIVE, liveError = null) }
+        RecordingController.update {
+            it.copy(asrProvider = asr.actualProvider, asrProviderFallback = asr.fellBackFromNnapi)
+        }
 
         try {
             var lastLagUpdate = 0L

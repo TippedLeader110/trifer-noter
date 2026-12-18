@@ -13,7 +13,12 @@ enum class JobKind {
     REFINE,
 }
 
-data class JobState(val kind: JobKind, val fraction: Float)
+data class JobState(
+    val kind: JobKind,
+    val fraction: Float,
+    val stage: String? = null,
+    val indeterminate: Boolean = false,
+)
 
 /** Jembatan status antara layanan latar (impor, rapikan) dan UI: kemajuan per rekaman. */
 object ImportController {
@@ -24,8 +29,9 @@ object ImportController {
 
     fun hasAny(): Boolean = _progress.value.isNotEmpty()
 
-    fun set(id: Long, fraction: Float, kind: JobKind = JobKind.TRANSCRIBE) =
-        _progress.update { it + (id to JobState(kind, fraction.coerceIn(0f, 1f))) }
+    fun set(id: Long, fraction: Float, kind: JobKind = JobKind.TRANSCRIBE,
+            stage: String? = null, indeterminate: Boolean = false) =
+        _progress.update { it + (id to JobState(kind, fraction.coerceIn(0f, 1f), stage, indeterminate)) }
 
     fun clear(id: Long) = _progress.update { it - id }
 }

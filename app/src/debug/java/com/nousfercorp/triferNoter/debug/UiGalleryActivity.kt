@@ -11,6 +11,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.nousfercorp.triferNoter.speaker.DiarizationPreferences
 import com.nousfercorp.triferNoter.asr.ModelState
 import com.nousfercorp.triferNoter.data.db.Recording
 import com.nousfercorp.triferNoter.data.db.RecordingStatus
@@ -86,6 +88,7 @@ private fun Gallery(screen: String) {
         else -> ModelState.Ready
     }
     HomeContent(
+        diarizationPrefs = DiarizationPreferences(LocalContext.current),
         recordings = if (empty || screen == "home_model" || screen == "home_download") (if (empty) emptyList() else sample.take(3)) else sample,
         jobs = if (empty) emptyMap() else mapOf(2L to JobState(JobKind.REFINE, 0.42f)),
         isRecording = false,
@@ -162,7 +165,7 @@ private fun DbGallery(screen: String) {
         })
         db.bookmarkDao().insert(com.nousfercorp.triferNoter.data.db.Bookmark(recordingId = id, timeMs = 312_000))
         db.bookmarkDao().insert(com.nousfercorp.triferNoter.data.db.Bookmark(recordingId = id, timeMs = 1_240_000))
-        vmState.value = com.nousfercorp.triferNoter.ui.detail.DetailViewModel(com.nousfercorp.triferNoter.data.RecordingRepository(db), id)
+        vmState.value = com.nousfercorp.triferNoter.ui.detail.DetailViewModel(com.nousfercorp.triferNoter.data.RecordingRepository(db), id, DiarizationPreferences(ctx))
     }
     vmState.value?.let { v ->
         if (screen == "detail") {

@@ -13,6 +13,10 @@ enum class LiveStatus { OFF_NO_MODEL, LOADING, ACTIVE, ERROR }
 data class RecState(
     val phase: Phase = Phase.IDLE,
     val recordingId: Long = 0,
+    val internalAudio: Boolean = false,
+    /** Continuous duration of near-silent PCM input, used to diagnose blocked playback capture. */
+    val inputQuietMs: Long = 0,
+    val sourceSwitchError: String? = null,
     val elapsedMs: Long = 0,
     /** Level suara 0..1 untuk visualisasi. */
     val level: Float = 0f,
@@ -33,6 +37,10 @@ data class RecState(
     /** Audio yang menunggu diproses mesin. Besar berarti mesin tertinggal ("mengejar…"). */
     val liveLagMs: Long = 0,
     val liveError: String? = null,
+    /** Provider pembuka sesi ASR aktual (NNAPI atau CPU fallback). */
+    val asrProvider: String? = null,
+    /** True only when the requested NNAPI session failed to open and CPU was selected. */
+    val asrProviderFallback: Boolean = false,
 )
 
 /** Jembatan status antara [RecordingService] dan UI. */

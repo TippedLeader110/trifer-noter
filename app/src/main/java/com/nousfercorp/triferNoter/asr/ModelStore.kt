@@ -24,7 +24,7 @@ sealed interface ModelState {
  * jadi diunduh sekali dari Hugging Face (dapat dilanjutkan), atau disalin manual untuk pemakaian offline.
  * Model: sherpa-onnx streaming zipformer multibahasa PengChengStarling (Apache-2.0).
  */
-class ModelStore(context: Context) {
+class ModelStore(private val context: Context) {
     val dir = File(context.filesDir, "models/sherpa-multi")
 
     private val _state = MutableStateFlow<ModelState>(if (isInstalled()) ModelState.Ready else ModelState.Missing)
@@ -43,6 +43,8 @@ class ModelStore(context: Context) {
     suspend fun download() = withContext(Dispatchers.IO) {
         if (!mutex.tryLock()) return@withContext
         try {
+            runCatching { com.nousfercorp.triferNoter.storage.StorageVault(context).restoreModels() }
+            if (isInstalled()) { _state.value = ModelState.Ready; return@withContext }
             dir.mkdirs()
             val total = REQUIRED.sumOf { it.approxBytes }
             var done = REQUIRED.filter { File(dir, it.name).exists() }.sumOf { it.approxBytes }
@@ -58,6 +60,7 @@ class ModelStore(context: Context) {
                 }
                 if (!part.renameTo(target)) error("Gagal menyimpan ${f.name}")
             }
+            runCatching { com.nousfercorp.triferNoter.storage.StorageVault(context).mirrorModels() }
             _state.value = ModelState.Ready
         } catch (e: Exception) {
             _state.value = ModelState.Failed(e.message ?: e.javaClass.simpleName)

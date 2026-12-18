@@ -1,5 +1,7 @@
 package com.nousfercorp.triferNoter.refine
 
+import com.nousfercorp.triferNoter.data.db.record
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -205,6 +207,34 @@ class RefineService : Service() {
                     replaced = true
                 }
             }
+            // Whisper must release its native model before diarization loads Sherpa on ARM64.
+            if (replaced && com.nousfercorp.triferNoter.speaker.DiarizationPreferences(applicationContext).read().enabled) {
+                runCatching { engine?.close() }
+                engine = null
+                val cfg = com.nousfercorp.triferNoter.speaker.DiarizationPreferences(applicationContext).read()
+                val diarizationDir = File(noBackupFilesDir, "speakers")
+                runCatching { container.storageVault.restoreModels() }
+                val models = com.nousfercorp.triferNoter.speaker.SpeakerModels(diarizationDir) { container.storageVault.mirrorModels() }
+                try {
+                    ImportController.set(id, 0f, JobKind.REFINE)
+                    val progressReport: (String) -> Unit = { message ->
+                        if (id in cancelled) throw CancellationException("Diarization cancelled")
+                        val percent = Regex("(\\d{1,3})%").find(message)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                        ImportController.set(id, (percent ?: 0).coerceIn(0, 100) / 100f,
+                            JobKind.REFINE, stage = message, indeterminate = percent == null)
+                        notify(buildNotification(rec.title, -1, id))
+                    }
+                    val result = withContext(Dispatchers.IO) {
+                        models.install(progressReport)
+                        com.nousfercorp.triferNoter.speaker.detect(audio, models, cfg.speakerCount, cfg.threshold, progressReport)
+                    }.copy(fillNearest = cfg.fillNearest, minimumCoverage = cfg.minimumCoverage, maxNearestMs = cfg.maxNearestMs, clusteringThreshold = cfg.threshold, requestedSpeakerCount = cfg.speakerCount, processedAtMs = System.currentTimeMillis())
+                    if (id !in cancelled) container.database.speakerDao().save(result.record(id, "Selesai"))
+                } catch (speakerError: CancellationException) {
+                    throw speakerError
+                } catch (speakerError: Throwable) {
+                    error = "Transkrip tersimpan. Deteksi pembicara gagal: ${speakerError.message}"
+                }
+            }
         } catch (e: CancellationException) {
             abortedByUser = true
         } catch (t: Throwable) {
@@ -216,7 +246,7 @@ class RefineService : Service() {
                 dao.getById(id)?.let { r ->
                     // Berhasil: SELESAI. Dibatalkan/gagal: kembali ke status semula, transkrip lama tetap utuh.
                     val status = if (replaced) RecordingStatus.SELESAI.name else prevStatus
-                    dao.update(r.copy(status = status, error = if (replaced) null else error))
+                    dao.update(r.copy(status = status, error = error))
                 }
                 cancelled.remove(id)
                 ImportController.clear(id)

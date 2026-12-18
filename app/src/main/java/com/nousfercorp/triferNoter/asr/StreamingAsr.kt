@@ -30,8 +30,12 @@ class StreamingAsr(
     private val policy: EndpointPolicy = EndpointPolicy.DEFAULT,
     /** Geser batas pembuangan token tumpang tindih (detik). Negatif = buang lebih sedikit. */
     private val overlapSkipOffsetSec: Float = DEFAULT_SKIP_OFFSET_SEC,
+    requestedProvider: String = "cpu",
 ) : AutoCloseable {
     private val recognizer: OnlineRecognizer
+    /** Provider yang berhasil membuka sesi. NNAPI dapat fallback ke CPU bila driver/model tidak cocok. */
+    val actualProvider: String
+    val fellBackFromNnapi: Boolean
     private var stream: OnlineStream
 
     private var totalSamples = 0L
@@ -54,7 +58,7 @@ class StreamingAsr(
     private var ringPos = 0
 
     init {
-        val config = OnlineRecognizerConfig(
+        fun config(provider: String) = OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
             modelConfig = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
@@ -64,13 +68,27 @@ class StreamingAsr(
                 ),
                 tokens = File(modelDir, ModelStore.TOKENS).path,
                 numThreads = numThreads,
-                provider = "cpu",
+                provider = provider,
             ),
             enableEndpoint = false, // endpoint ditangani oleh EndpointPolicy
             decodingMethod = "greedy_search",
         )
-        recognizer = OnlineRecognizer(config = config)
-        stream = recognizer.createStream()
+        val initialized = createAsrSession(requestedProvider) { provider ->
+            val candidate = OnlineRecognizer(config = config(provider))
+            try {
+                candidate to candidate.createStream()
+            } catch (e: Exception) {
+                candidate.release()
+                throw e
+            } catch (e: LinkageError) {
+                candidate.release()
+                throw e
+            }
+        }
+        recognizer = initialized.value.first
+        stream = initialized.value.second
+        actualProvider = initialized.provider
+        fellBackFromNnapi = initialized.fellBackFromNnapi
     }
 
     /** Umpankan [n] sampel PCM16. Mengembalikan peristiwa yang terjadi (teks sementara dan/atau final). */

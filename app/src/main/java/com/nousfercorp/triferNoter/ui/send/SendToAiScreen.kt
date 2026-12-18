@@ -1,4 +1,5 @@
 package com.nousfercorp.triferNoter.ui.send
+import com.nousfercorp.triferNoter.speaker.label
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -81,8 +82,18 @@ fun SendToAiScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val failedMessage = stringResource(R.string.ai_app_failed)
+    val copiedMessage = stringResource(R.string.ai_copied)
     val rec by viewModel.recording.collectAsState()
-    val segments by viewModel.segments.collectAsState()
+    val raw by viewModel.segments.collectAsState()
+    val state by viewModel.speakerState.collectAsState()
+    var include by remember { mutableStateOf(true) }
+    val segments = remember(raw, state, include) {
+        if (!include || state.first.people.isEmpty()) raw else raw.map { s ->
+            val names = state.first.labels(s.id, s.startMs, s.endMs).label()
+            s.copy(text = "$names: ${s.text}")
+        }
+    }
 
     var template by remember { mutableStateOf(prefs.template) }
     var custom by remember { mutableStateOf(prefs.customPrompt) }
@@ -129,7 +140,7 @@ fun SendToAiScreen(
                 AiApps.send(context, app.packageName, rec0.title, p.text) -> {
                     if (index !in done) done += index
                 }
-                else -> Toast.makeText(context, context.getString(R.string.ai_app_failed, app.label), Toast.LENGTH_LONG).show()
+                else -> Toast.makeText(context, failedMessage.format(app.label), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -194,6 +205,7 @@ fun SendToAiScreen(
             item {
                 AppCard {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        if (state.first.people.isNotEmpty()) SwitchRow("Nama pembicara", include) { include = it }
                         SwitchRow(stringResource(R.string.ai_timestamps), withTs) {
                             withTs = it
                             prefs.withTimestamps = it
@@ -269,7 +281,7 @@ fun SendToAiScreen(
                                 if (index !in done) done += index
                                 Toast.makeText(
                                     context,
-                                    context.getString(R.string.ai_copied, part.index),
+                                    copiedMessage.format(part.index),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }

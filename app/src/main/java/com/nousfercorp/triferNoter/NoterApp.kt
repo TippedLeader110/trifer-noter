@@ -10,6 +10,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import com.nousfercorp.triferNoter.storage.StorageVault
 
 /** Kontainer dependensi sederhana (tanpa framework DI). */
 class AppContainer(app: Application) {
@@ -19,6 +22,7 @@ class AppContainer(app: Application) {
     val recordings: RecordingRepository by lazy { RecordingRepository(database) }
     val modelStore: ModelStore by lazy { ModelStore(app) }
     val whisperModel: WhisperModelStore by lazy { WhisperModelStore(app) }
+    val storageVault: StorageVault by lazy { StorageVault(app) }
 }
 
 class NoterApp : Application() {
@@ -32,5 +36,20 @@ class NoterApp : Application() {
         container = AppContainer(this)
         // Pulihkan rekaman yang terputus bila proses sebelumnya dimatikan sistem.
         appScope.launch { RecordingRecovery.run(container.database) }
+        appScope.launch {
+            val db = container.database
+            var backupJob: Job? = null
+            db.invalidationTracker.addObserver(object : androidx.room.InvalidationTracker.Observer(
+                "recording", "chunk", "segment", "bookmark", "speaker_record",
+            ) {
+                override fun onInvalidated(tables: Set<String>) {
+                    backupJob?.cancel()
+                    backupJob = appScope.launch {
+                        delay(4_000)
+                        runCatching { container.storageVault.backupDatabase(db) }
+                    }
+                }
+            })
+        }
     }
 }

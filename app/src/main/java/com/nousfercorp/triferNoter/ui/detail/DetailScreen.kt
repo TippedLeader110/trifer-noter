@@ -1,5 +1,13 @@
 package com.nousfercorp.triferNoter.ui.detail
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -87,12 +96,52 @@ fun DetailScreen(
 ) {
     val rec by viewModel.recording.collectAsState()
     val segments by viewModel.segments.collectAsState()
+    val settings by viewModel.config.collectAsState()
+    val detectSpeakers = settings.enabled
+    val speakerLimit = if (settings.speakerCount == 0) "" else settings.speakerCount.toString()
+    val speakerState by viewModel.speakerState.collectAsState()
+    // Alignment options affect existing timestamps immediately; inference is never repeated here.
+    val alignedSpeakers = remember(speakerState, settings) {
+        speakerState.first.copy(
+            minimumCoverage = settings.minimumCoverage,
+            fillNearest = settings.fillNearest,
+            maxNearestMs = settings.maxNearestMs,
+            clusteringThreshold = settings.threshold,
+            requestedSpeakerCount = settings.speakerCount,
+        )
+    }
+    val progress by viewModel.progress.collectAsState()
     val bookmarks by viewModel.bookmarks.collectAsState()
+    var transcriptQuery by remember { mutableStateOf("") }
+    var speakerFilter by remember { mutableStateOf<Int?>(null) }
+    val visibleSegments = remember(segments, transcriptQuery, speakerFilter, alignedSpeakers) {
+        segments.filter { segment ->
+            segment.text.contains(transcriptQuery, ignoreCase = true) &&
+                (speakerFilter == null || if (speakerFilter == -1) alignedSpeakers.assignment(segment.id, segment.startMs, segment.endMs).speakerId == null
+                 else alignedSpeakers.assignment(segment.id, segment.startMs, segment.endMs).speakerId == speakerFilter)
+        }
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Segment?>(null) }
     val current = rec
     val importProgress by ImportController.progress.collectAsState()
     val context = LocalContext.current
+    val exportScope = rememberCoroutineScope()
+    val exportAudio = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
+        val source = rec?.audioPath
+        if (uri != null && source != null) exportScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    File(source).inputStream().buffered().use { input ->
+                        checkNotNull(context.contentResolver.openOutputStream(uri, "w")).buffered().use { output ->
+                            input.copyTo(output, 64 * 1024)
+                        }
+                    }
+                }
+            }
+            Toast.makeText(context, if (result.isSuccess) "Audio berhasil disimpan" else "Gagal menyimpan audio: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+        }
+    }
     val importing = current != null && importProgress.containsKey(current.id)
     val recState by RecordingController.state.collectAsState()
 
@@ -108,7 +157,7 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { confirmDelete = true }, enabled = current != null && !importing) {
+                    IconButton(onClick = { confirmDelete = true }, enabled = current != null && !importing && progress == null) {
                         Icon(painterResource(R.drawable.ic_hapus), contentDescription = stringResource(R.string.action_delete))
                     }
                 },
@@ -118,11 +167,12 @@ fun DetailScreen(
         if (current == null) return@Scaffold
         val player = rememberAudioPlayer(current.audioPath, current.durationMs)
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(inner),
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+          LazyColumn(
+            modifier = Modifier.widthIn(max = 900.dp).fillMaxSize().padding(inner),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+          ) {
             item { InfoCard(current) }
 
             importProgress[current.id]?.let { job ->
@@ -131,14 +181,15 @@ fun DetailScreen(
                     AppCard(container = MaterialTheme.colorScheme.secondaryContainer) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                stringResource(
+                                job.stage ?: stringResource(
                                     if (job.kind == JobKind.REFINE) R.string.refine_progress else R.string.import_progress,
                                     (p * 100).toInt(),
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
-                            LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                            if (job.indeterminate) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
                             TextButton(onClick = {
                                 if (job.kind == JobKind.REFINE) RefineService.cancel(context, current.id)
                                 else ImportService.cancel(context, current.id)
@@ -193,6 +244,12 @@ fun DetailScreen(
                                 modifier = Modifier.padding(top = 8.dp),
                             )
                         }
+                        TextButton(onClick = {
+                            val name = current.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(100).ifBlank { "Rekaman" }
+                            exportAudio.launch("$name.wav")
+                        }, enabled = current.audioPath != null && !importing && progress == null) {
+                            Text("Simpan audio WAV")
+                        }
                     }
                 }
             }
@@ -202,7 +259,7 @@ fun DetailScreen(
                 recState.phase == Phase.IDLE &&
                 current.audioPath != null &&
                 (current.status == RecordingStatus.SELESAI.name || current.status == RecordingStatus.TERHENTI.name)
-            if (canRefine) {
+            if (canRefine && progress == null) {
                 item {
                     RefineCard(
                         supported = WhisperSupport.isSupported,
@@ -214,6 +271,13 @@ fun DetailScreen(
                 }
             }
 
+            if (segments.isNotEmpty() || progress != null) {
+                item {
+                    SpeakerPanel(viewModel, alignedSpeakers to speakerState.second, segments, current.durationMs, canRefine, progress,
+                        detectSpeakers, { checked -> viewModel.updateConfig { it.copy(enabled = checked) } },
+                        speakerLimit, { value -> viewModel.updateConfig { it.copy(preset = "Custom", speakerCount = value.toIntOrNull() ?: 0) } })
+                }
+            }
             if (bookmarks.isNotEmpty()) {
                 item {
                     Column {
@@ -250,6 +314,19 @@ fun DetailScreen(
                 }
             }
 
+            if (segments.isNotEmpty()) {
+                item {
+                    OutlinedTextField(transcriptQuery, { transcriptQuery = it }, modifier = Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text("Cari transkrip") })
+                    if (alignedSpeakers.people.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { AssistChip(onClick = { speakerFilter = null }, label = { Text("Semua") }) }
+                        items(alignedSpeakers.people, key = { it.id }) { person ->
+                            AssistChip(onClick = { speakerFilter = person.id }, label = { Text(person.name) })
+                        }
+                        item { AssistChip(onClick = { speakerFilter = -1 }, label = { Text("Tidak diketahui") }) }
+                    }
+                }
+            }
             if (segments.isEmpty()) {
                 item {
                     Text(
@@ -259,11 +336,15 @@ fun DetailScreen(
                     )
                 }
             } else {
-                items(segments, key = { it.id }) { s ->
+                items(visibleSegments, key = { it.id }) { s ->
+                    if (alignedSpeakers.people.isNotEmpty()) {
+                        SpeakerLabel(alignedSpeakers, s, viewModel, progress == null)
+                    }
                     SegmentRow(s, onSeek = { player.seekTo(s.startMs) }, onEdit = { editing = s })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 }
             }
+          }
         }
     }
 
