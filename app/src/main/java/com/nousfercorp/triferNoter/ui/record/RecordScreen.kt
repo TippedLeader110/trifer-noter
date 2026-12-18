@@ -387,7 +387,12 @@ private fun LiveTranscriptCard(state: RecState, modifier: Modifier = Modifier) {
                 else -> null
             }
             state.asrProvider?.let { provider ->
-                Text("Mesin ASR: ${if (provider == "nnapi") "NNAPI (akselerator sesuai driver)" else "CPU"}",
+                val providerLabel = when {
+                    state.asrProviderFallback -> "CPU · fallback NNAPI"
+                    provider == "nnapi" -> "NNAPI · akselerator ditentukan driver Android"
+                    else -> "CPU"
+                }
+                Text("Mesin ASR: $providerLabel",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 6.dp))

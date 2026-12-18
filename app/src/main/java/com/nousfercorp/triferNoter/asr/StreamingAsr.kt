@@ -35,6 +35,7 @@ class StreamingAsr(
     private val recognizer: OnlineRecognizer
     /** Provider yang berhasil membuka sesi. NNAPI dapat fallback ke CPU bila driver/model tidak cocok. */
     val actualProvider: String
+    val fellBackFromNnapi: Boolean
     private var stream: OnlineStream
 
     private var totalSamples = 0L
@@ -72,18 +73,22 @@ class StreamingAsr(
             enableEndpoint = false, // endpoint ditangani oleh EndpointPolicy
             decodingMethod = "greedy_search",
         )
-        val initialized = if (requestedProvider == "nnapi") {
+        val initialized = createAsrSession(requestedProvider) { provider ->
+            val candidate = OnlineRecognizer(config = config(provider))
             try {
-                OnlineRecognizer(config = config("nnapi")) to "nnapi"
+                candidate to candidate.createStream()
             } catch (e: Exception) {
-                OnlineRecognizer(config = config("cpu")) to "cpu"
+                candidate.release()
+                throw e
             } catch (e: LinkageError) {
-                OnlineRecognizer(config = config("cpu")) to "cpu"
+                candidate.release()
+                throw e
             }
-        } else OnlineRecognizer(config = config("cpu")) to "cpu"
-        recognizer = initialized.first
-        actualProvider = initialized.second
-        stream = recognizer.createStream()
+        }
+        recognizer = initialized.value.first
+        stream = initialized.value.second
+        actualProvider = initialized.provider
+        fellBackFromNnapi = initialized.fellBackFromNnapi
     }
 
     /** Umpankan [n] sampel PCM16. Mengembalikan peristiwa yang terjadi (teks sementara dan/atau final). */

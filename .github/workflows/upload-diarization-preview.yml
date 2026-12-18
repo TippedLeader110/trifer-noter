@@ -34,25 +34,26 @@ jobs:
         run: |
           mkdir -p "$HOME/.android"
           cp tools/signing/preview-debug.keystore "$HOME/.android/debug.keystore"
-      - name: Build debug APK
+      - name: Run unit tests, lint, and build APK
         shell: bash
         run: |
           set +e
-          bash gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebug 2>&1 | tee /tmp/gradle-build.log
+          bash gradlew --no-daemon --stacktrace --max-workers=2 :app:testDebugUnitTest :app:lintDebug :app:assembleDebug 2>&1 | tee /tmp/gradle-build.log
           result=${PIPESTATUS[0]}
           if (( result != 0 )); then
             {
-              echo '## Debug APK build failure'
+              echo '## Preview validation failure'
               echo
-              echo 'The final Gradle output is included here because runner logs may be unavailable.'
+              echo 'Compiler diagnostics and final Gradle output:'
               echo '```text'
+              grep -E '(^e:| error:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 80 || true
               tail -n 100 /tmp/gradle-build.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$result"
       - name: Post build diagnostics to pull request
-        if: failure() && github.event_name == 'workflow_dispatch'
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

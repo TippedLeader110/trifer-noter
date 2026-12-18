@@ -39,6 +39,8 @@ data class RecState(
     val liveError: String? = null,
     /** Provider pembuka sesi ASR aktual (NNAPI atau CPU fallback). */
     val asrProvider: String? = null,
+    /** True only when the requested NNAPI session failed to open and CPU was selected. */
+    val asrProviderFallback: Boolean = false,
 )
 
 /** Jembatan status antara [RecordingService] dan UI. */

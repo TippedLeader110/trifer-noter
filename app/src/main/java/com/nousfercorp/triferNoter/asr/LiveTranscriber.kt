@@ -46,7 +46,9 @@ class LiveTranscriber(
     }
 
     private suspend fun run() {
-        RecordingController.update { it.copy(liveStatus = LiveStatus.LOADING) }
+        RecordingController.update {
+            it.copy(liveStatus = LiveStatus.LOADING, asrProvider = null, asrProviderFallback = false)
+        }
         val asr = try {
             StreamingAsr(modelDir, requestedProvider = provider)
         } catch (t: Throwable) { // termasuk UnsatisfiedLinkError bila pustaka native gagal dimuat
@@ -57,7 +59,9 @@ class LiveTranscriber(
             return
         }
         RecordingController.update { it.copy(liveStatus = LiveStatus.ACTIVE, liveError = null) }
-        RecordingController.update { it.copy(asrProvider = asr.actualProvider) }
+        RecordingController.update {
+            it.copy(asrProvider = asr.actualProvider, asrProviderFallback = asr.fellBackFromNnapi)
+        }
 
         try {
             var lastLagUpdate = 0L

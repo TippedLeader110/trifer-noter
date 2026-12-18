@@ -182,7 +182,12 @@ class ImportService : Service() {
                 uri = job.uri,
                 isActive = { ctx.isActive && id !in cancelled },
                 onProgress = { p ->
-                    ImportController.set(id, p)
+                    val engineLabel = when {
+                        engine.fellBackFromNnapi -> "CPU · fallback NNAPI"
+                        engine.actualProvider == "nnapi" -> "NNAPI · akselerator ditentukan driver Android"
+                        else -> "CPU"
+                    }
+                    ImportController.set(id, p, stage = "Transkripsi · $engineLabel")
                     val now = System.nanoTime() / 1_000_000
                     if (now - lastNotify >= 1_000) {
                         lastNotify = now

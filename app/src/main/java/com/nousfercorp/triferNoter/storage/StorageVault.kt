@@ -43,9 +43,7 @@ class StorageVault(private val context: Context) {
                 db.speakerDao().getAllForBackup(),
             )
         }
-        val recordings = snapshot.recordings.filter {
-            it.status in setOf(RecordingStatus.SELESAI.name, RecordingStatus.TERHENTI.name, RecordingStatus.GAGAL.name)
-        }
+        val recordings = snapshot.recordings.filter { StorageBackupPolicy.canBackupRecording(it.status) }
         val recordingIds = recordings.mapTo(HashSet()) { it.id }
         val chunks = snapshot.chunks.filter { it.recordingId in recordingIds }
         val segments = snapshot.segments.filter { it.recordingId in recordingIds }
@@ -68,9 +66,11 @@ class StorageVault(private val context: Context) {
         val payload = root.toString()
         val digest = sha256(payload)
         val backupKey = "database_hash_${sha256(tree.toString())}"
-        if (prefs.getString(backupKey, null) == digest) return
-        val file = ensureFile(tree, "database", "trifer-noter-backup.json", "application/json")
-        context.contentResolver.openOutputStream(file, "wt")!!.bufferedWriter().use { it.write(payload) }
+        val existingBackup = findChild(tree, "database", "trifer-noter-backup.json")
+        if (prefs.getString(backupKey, null) == digest && existingBackup != null) return
+        val file = existingBackup ?: ensureFile(tree, "database", "trifer-noter-backup.json", "application/json")
+        val output = context.contentResolver.openOutputStream(file, "wt") ?: error("Tidak dapat menulis backup database")
+        output.bufferedWriter().use { it.write(payload) }
         prefs.edit().putString(backupKey, digest).apply()
     }
 
@@ -115,7 +115,7 @@ class StorageVault(private val context: Context) {
 
     private fun mirrorDirectory(tree: Uri, folder: String, source: File) {
         if (!source.exists()) return
-        source.walkTopDown().filter(File::isFile).forEach { file ->
+        source.walkTopDown().filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".restore.part") }.forEach { file ->
             val relative = file.relativeTo(source).invariantSeparatorsPath
             val parts = relative.split('/')
             var parent = folder
@@ -155,9 +155,11 @@ class StorageVault(private val context: Context) {
     private fun mirrorFile(tree: Uri, folder: String, name: String, source: File) {
         val key = "mirror_${sha256("${tree}/$folder/$name") }"
         val fingerprint = "${source.length()}:${source.lastModified()}"
-        if (prefs.getString(key, null) == fingerprint) return
-        val destination = ensureFile(tree, folder, name, "application/octet-stream")
-        context.contentResolver.openOutputStream(destination, "wt")?.use { out -> source.inputStream().use { it.copyTo(out) } }
+        val existing = findChild(tree, folder, name)
+        if (prefs.getString(key, null) == fingerprint && existing != null) return
+        val destination = existing ?: ensureFile(tree, folder, name, "application/octet-stream")
+        val output = context.contentResolver.openOutputStream(destination, "wt") ?: error("Tidak dapat menulis $name")
+        output.use { out -> source.inputStream().use { it.copyTo(out) } }
         prefs.edit().putString(key, fingerprint).apply()
     }
 
