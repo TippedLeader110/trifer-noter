@@ -19,6 +19,7 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.ext.SdkExtensions
 import android.os.IBinder
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,7 @@ import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.annotation.RequiresExtension
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -521,6 +523,16 @@ class RecordingService : Service() {
         }
         b.addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.rec_stop), action(3, ACTION_STOP))
         val notification = b.build()
+        if (Build.VERSION.SDK_INT >= 36 &&
+            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.BAKLAVA) >= 1
+        ) {
+            return buildPromotedRecordingNotification(notification, recording)
+        }
+        return notification
+    }
+
+    @RequiresExtension(extension = Build.VERSION_CODES.BAKLAVA, version = 1)
+    private fun buildPromotedRecordingNotification(notification: Notification, recording: Boolean): Notification {
         if (Build.VERSION.SDK_INT >= 36) {
             // Android 16 Live Updates lets the system promote eligible ongoing work to a
             // compact status surface (One UI may render that surface as Now Bar).
