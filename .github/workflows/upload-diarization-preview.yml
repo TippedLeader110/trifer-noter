@@ -46,7 +46,8 @@ jobs:
               echo
               echo 'Compiler diagnostics and final Gradle output:'
               echo '```text'
-              grep -E '(^e:| error:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 80 || true
+              grep -E '(^e:| error:|Error:|Warning:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 120 || true
+            find app/build/intermediates/lint_intermediate_text_report -type f -name 'lint-results-debug.txt' -exec cat {} \; 2>/dev/null | head -n 240 || true
               tail -n 100 /tmp/gradle-build.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
@@ -63,7 +64,8 @@ jobs:
             echo
             echo 'The manually dispatched preview build failed. Compiler diagnostics:'
             echo '```text'
-            grep -E '(^e:| error:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 80 || true
+            grep -E '(^e:| error:|Error:|Warning:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 120 || true
+            find app/build/intermediates/lint_intermediate_text_report -type f -name 'lint-results-debug.txt' -exec cat {} \; 2>/dev/null | head -n 240 || true
             echo '--- Final Gradle output ---'
             tail -n 120 /tmp/gradle-build.log
             echo '```'
