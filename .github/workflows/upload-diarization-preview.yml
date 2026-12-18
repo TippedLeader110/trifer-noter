@@ -60,8 +60,10 @@ jobs:
           {
             echo '## Preview build failure'
             echo
-            echo 'The manually dispatched preview build failed. Last Gradle output:'
+            echo 'The manually dispatched preview build failed. Compiler diagnostics:'
             echo '```text'
+            grep -E '(^e:| error:|Compilation error|What went wrong)' /tmp/gradle-build.log | tail -n 80 || true
+            echo '--- Final Gradle output ---'
             tail -n 120 /tmp/gradle-build.log
             echo '```'
           } > /tmp/preview-build-failure.md
