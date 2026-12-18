@@ -32,6 +32,8 @@ class WhisperModelStore(context: Context) {
     suspend fun download() = withContext(Dispatchers.IO) {
         if (!mutex.tryLock()) return@withContext
         try {
+            runCatching { com.nousfercorp.triferNoter.storage.StorageVault(context).restoreModels() }
+            if (isInstalled()) { _state.value = ModelState.Ready; return@withContext }
             dir.mkdirs()
             val part = File(dir, "$FILE_NAME.part")
             var done = if (part.exists()) part.length() else 0L
@@ -41,6 +43,7 @@ class WhisperModelStore(context: Context) {
                 _state.value = ModelState.Downloading(done.coerceAtMost(APPROX_BYTES), APPROX_BYTES)
             }
             if (!part.renameTo(modelFile)) error("Gagal menyimpan $FILE_NAME")
+            runCatching { com.nousfercorp.triferNoter.storage.StorageVault(context).mirrorModels() }
             _state.value = ModelState.Ready
         } catch (e: Exception) {
             _state.value = ModelState.Failed(e.message ?: e.javaClass.simpleName)

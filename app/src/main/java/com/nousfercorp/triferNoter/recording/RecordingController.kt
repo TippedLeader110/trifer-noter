@@ -37,6 +37,8 @@ data class RecState(
     /** Audio yang menunggu diproses mesin. Besar berarti mesin tertinggal ("mengejar…"). */
     val liveLagMs: Long = 0,
     val liveError: String? = null,
+    /** Provider pembuka sesi ASR aktual (NNAPI atau CPU fallback). */
+    val asrProvider: String? = null,
 )
 
 /** Jembatan status antara [RecordingService] dan UI. */

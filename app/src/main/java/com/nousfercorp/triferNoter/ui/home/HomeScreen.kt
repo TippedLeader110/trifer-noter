@@ -100,6 +100,10 @@ fun HomeScreen(
     onImportClick: () -> Unit,
     onOpenAbout: () -> Unit,
     onCancelImport: (Long) -> Unit,
+    onChooseStorageFolder: () -> Unit = {},
+    storageFolderLabel: String = "Belum dipilih",
+    accelerationProvider: String = "cpu",
+    onAccelerationProviderChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val recordings by viewModel.recordings.collectAsState()
@@ -124,6 +128,10 @@ fun HomeScreen(
         onOpenAbout = onOpenAbout,
         onCancelImport = onCancelImport,
         onRequestDelete = { toDelete = it },
+        onChooseStorageFolder = onChooseStorageFolder,
+        storageFolderLabel = storageFolderLabel,
+        accelerationProvider = accelerationProvider,
+        onAccelerationProviderChange = onAccelerationProviderChange,
         modifier = modifier,
     )
 
@@ -161,6 +169,10 @@ fun HomeContent(
     onOpenAbout: () -> Unit,
     onCancelImport: (Long) -> Unit,
     onRequestDelete: (Recording) -> Unit,
+    onChooseStorageFolder: () -> Unit = {},
+    storageFolderLabel: String = "Belum dipilih",
+    accelerationProvider: String = "cpu",
+    onAccelerationProviderChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     nowMs: Long = System.currentTimeMillis(),
 ) {
@@ -337,6 +349,26 @@ fun HomeContent(
                             }
                             Text("Min active ratio belum didukung Sherpa 1.13.8", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             TextButton(onClick = { updateDiarization(DiarizationSettings(enabled = diarization.enabled)) }) { Text("Atur ulang") }
+                        }
+                        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        Text("Performa transkripsi", style = MaterialTheme.typography.titleSmall)
+                        Text("NNAPI meminta Android memilih akselerator yang tersedia pada driver. Jika sesi tidak dapat dibuka, aplikasi kembali ke CPU. GPU/NPU tidak dijamin; Whisper dan deteksi pembicara masih memakai CPU.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(accelerationProvider == "cpu", { onAccelerationProviderChange("cpu") })
+                            Text("CPU (paling kompatibel)")
+                        }
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(accelerationProvider == "nnapi", { onAccelerationProviderChange("nnapi") })
+                            Text("NNAPI (eksperimental)")
+                        }
+                        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        Text("Penyimpanan & pemulihan", style = MaterialTheme.typography.titleSmall)
+                        Text("Salinan model, audio selesai, dan backup database disimpan di subfolder lokasi pilihan. Setelah instal ulang, pilih folder yang sama untuk memulihkan data.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Folder: $storageFolderLabel", style = MaterialTheme.typography.bodySmall)
+                        androidx.compose.material3.OutlinedButton(onClick = onChooseStorageFolder, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (storageFolderLabel == "Belum dipilih") "Pilih folder penyimpanan" else "Ganti folder penyimpanan")
                         }
                     }
             }

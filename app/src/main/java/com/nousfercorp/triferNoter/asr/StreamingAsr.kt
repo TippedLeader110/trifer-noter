@@ -30,8 +30,11 @@ class StreamingAsr(
     private val policy: EndpointPolicy = EndpointPolicy.DEFAULT,
     /** Geser batas pembuangan token tumpang tindih (detik). Negatif = buang lebih sedikit. */
     private val overlapSkipOffsetSec: Float = DEFAULT_SKIP_OFFSET_SEC,
+    requestedProvider: String = "cpu",
 ) : AutoCloseable {
     private val recognizer: OnlineRecognizer
+    /** Provider yang berhasil membuka sesi. NNAPI dapat fallback ke CPU bila driver/model tidak cocok. */
+    val actualProvider: String
     private var stream: OnlineStream
 
     private var totalSamples = 0L
@@ -54,7 +57,7 @@ class StreamingAsr(
     private var ringPos = 0
 
     init {
-        val config = OnlineRecognizerConfig(
+        fun config(provider: String) = OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
             modelConfig = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
@@ -64,12 +67,22 @@ class StreamingAsr(
                 ),
                 tokens = File(modelDir, ModelStore.TOKENS).path,
                 numThreads = numThreads,
-                provider = "cpu",
+                provider = provider,
             ),
             enableEndpoint = false, // endpoint ditangani oleh EndpointPolicy
             decodingMethod = "greedy_search",
         )
-        recognizer = OnlineRecognizer(config = config)
+        val initialized = if (requestedProvider == "nnapi") {
+            try {
+                OnlineRecognizer(config = config("nnapi")) to "nnapi"
+            } catch (e: Exception) {
+                OnlineRecognizer(config = config("cpu")) to "cpu"
+            } catch (e: LinkageError) {
+                OnlineRecognizer(config = config("cpu")) to "cpu"
+            }
+        } else OnlineRecognizer(config = config("cpu")) to "cpu"
+        recognizer = initialized.first
+        actualProvider = initialized.second
         stream = recognizer.createStream()
     }
 

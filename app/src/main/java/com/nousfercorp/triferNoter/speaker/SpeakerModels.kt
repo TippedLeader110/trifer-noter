@@ -6,7 +6,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.File
 import java.security.MessageDigest
 
-class SpeakerModels(private val dir: File) {
+class SpeakerModels(private val dir: File, private val onInstalled: () -> Unit = {}) {
     val segmentation = File(dir, "model.int8.onnx")
     val embedding = File(dir, "campplus.onnx")
 
@@ -30,6 +30,7 @@ class SpeakerModels(private val dir: File) {
         }
         fetch(embedding, "speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
             VOICE, 29596979, report)
+        runCatching { onInstalled() }
     }
 
     private fun fetch(file: File, path: String, hash: String, size: Long, report: (String) -> Unit) {

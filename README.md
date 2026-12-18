@@ -48,6 +48,8 @@ Saya menggunakan AI sebagai alat bantu dalam proses modifikasi dan pengembangan 
 - Ambang klaster, cakupan minimum, jumlah pembicara, dan opsi pengisian dari speaker terdekat dapat diatur sebelum pemrosesan. Hasil lama bisa diselaraskan ulang dari timestamp tanpa menjalankan Whisper atau model speaker lagi.
 - Hasil dapat diekspor ke TXT, Markdown, JSON, atau SRT. Nama pembicara bisa disertakan saat berbagi ke aplikasi AI melalui tindakan yang dipilih pengguna.
 - Diagnostik speaker dapat diekspor lokal sebagai JSON atau CSV, termasuk durasi aktivitas, timeline giliran, rasio cakupan temporal, serta metode penetapan tiap segmen.
+- Backend ASR Sherpa kini memiliki pilihan **CPU** atau **NNAPI eksperimental**. NNAPI membiarkan Android dan driver perangkat memilih akselerator; Snapdragon 8 Gen 1 ke atas tidak otomatis berarti NPU aktif. Jika sesi NNAPI tidak dapat dibuka, aplikasi memakai CPU. Whisper dan diarization tetap berjalan di CPU. Backend Qualcomm QNN langsung belum disediakan karena runtime QNN dan model yang dioptimalkan untuk QNN belum dibundel.
+- Di **Pengaturan pembicara → Penyimpanan & pemulihan**, pilih folder (misalnya di kartu SD atau penyimpanan cloud yang tersedia lewat SAF). Aplikasi membuat salinan model, audio selesai, dan backup JSON database ke `models/`, `speaker-models/`, `audio/`, dan `database/`; file kerja untuk inference/playback tetap memakai lokasi privat Android. Folder yang sama perlu dipilih lagi setelah instal ulang; database hasil restore hanya dimuat bila database lokal masih kosong.
 - Fitur ini belum mendeteksi pembicara secara langsung saat merekam. Hasil dapat kurang tepat untuk percakapan tumpang tindih, interupsi pendek, atau suara yang mirip.
 
 ### Audio perangkat dan teks PiP

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RecordingDao {
+    @Query("SELECT * FROM recording ORDER BY id") suspend fun getAllForBackup(): List<Recording>
     @Query("SELECT * FROM recording ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<Recording>>
 
@@ -23,6 +24,9 @@ interface RecordingDao {
 
     @Insert
     suspend fun insert(recording: Recording): Long
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rows: List<Recording>)
+    @Query("DELETE FROM recording") suspend fun deleteAll()
 
     @Update
     suspend fun update(recording: Recording)
@@ -33,8 +37,11 @@ interface RecordingDao {
 
 @Dao
 interface ChunkDao {
+    @Query("SELECT * FROM chunk ORDER BY id") suspend fun getAllForBackup(): List<Chunk>
     @Insert
     suspend fun insert(chunk: Chunk): Long
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rows: List<Chunk>)
 
     @Query("SELECT * FROM chunk WHERE recordingId = :recordingId ORDER BY chunkIndex")
     suspend fun getByRecording(recordingId: Long): List<Chunk>
@@ -44,10 +51,12 @@ interface ChunkDao {
 
     @Query("UPDATE chunk SET sttState = :state WHERE id = :id")
     suspend fun setSttState(id: Long, state: String)
+    @Query("DELETE FROM chunk") suspend fun deleteAll()
 }
 
 @Dao
 interface SegmentDao {
+    @Query("SELECT * FROM segment ORDER BY id") suspend fun getAllForBackup(): List<Segment>
     @Insert
     suspend fun insert(segment: Segment): Long
 
@@ -56,6 +65,7 @@ interface SegmentDao {
 
     @Insert
     suspend fun insertAll(segments: List<Segment>)
+    @Query("DELETE FROM segment") suspend fun deleteAll()
 
     @Query("SELECT * FROM segment WHERE recordingId = :recordingId ORDER BY startMs")
     suspend fun getAll(recordingId: Long): List<Segment>
@@ -85,6 +95,9 @@ interface SegmentDao {
 
 @Dao
 interface BookmarkDao {
+    @Query("SELECT * FROM bookmark ORDER BY id") suspend fun getAllForBackup(): List<Bookmark>
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rows: List<Bookmark>)
     @Insert
     suspend fun insert(bookmark: Bookmark): Long
 
@@ -93,4 +106,5 @@ interface BookmarkDao {
 
     @Delete
     suspend fun delete(bookmark: Bookmark)
+    @Query("DELETE FROM bookmark") suspend fun deleteAll()
 }

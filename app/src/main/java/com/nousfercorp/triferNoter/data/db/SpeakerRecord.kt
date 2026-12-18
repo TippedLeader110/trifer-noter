@@ -47,6 +47,7 @@ fun Speakers.record(id: Long, status: String) = SpeakerRecord(id, status, JSONAr
 
 @Dao
 interface SpeakerDao {
+    @Query("SELECT * FROM speaker_record ORDER BY recordingId") suspend fun getAllForBackup(): List<SpeakerRecord>
     @Query("SELECT * FROM speaker_record WHERE recordingId = :id")
     fun observe(id: Long): Flow<SpeakerRecord?>
 
@@ -55,4 +56,9 @@ interface SpeakerDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(row: SpeakerRecord)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAll(rows: List<SpeakerRecord>)
+
+    @Query("DELETE FROM speaker_record") suspend fun deleteAll()
 }

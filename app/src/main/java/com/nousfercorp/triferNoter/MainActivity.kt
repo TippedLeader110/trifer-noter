@@ -73,6 +73,11 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val aiPrefs = remember { AiPrefs(applicationContext) }
                 val diarizationPrefs = remember { com.nousfercorp.triferNoter.speaker.DiarizationPreferences(applicationContext) }
+                val accelerationPrefs = remember { com.nousfercorp.triferNoter.asr.AsrRuntimePreferences(applicationContext) }
+                var accelerationProvider by remember { mutableStateOf(accelerationPrefs.provider()) }
+                var storageFolderLabel by remember {
+                    mutableStateOf(container.storageVault.selectedTree()?.lastPathSegment?.substringAfterLast(':') ?: "Belum dipilih")
+                }
                 var micDenied by remember { mutableStateOf(false) }
                 var showRecordSource by remember { mutableStateOf(false) }
                 var requestInternalAfterPermission by remember { mutableStateOf(false) }
@@ -121,6 +126,35 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val storageFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                    if (uri != null) {
+                        runCatching {
+                            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                            container.storageVault.saveTree(uri)
+                            storageFolderLabel = uri.lastPathSegment?.substringAfterLast(':') ?: "Folder dipilih"
+                            container.appScope.launch {
+                                try {
+                                    container.storageVault.restoreModels()
+                                    container.modelStore.refresh()
+                                    container.whisperModel.refresh()
+                                    val restored = container.storageVault.restoreDatabaseIfEmpty(container.database)
+                                    if (restored == 0) {
+                                        container.storageVault.mirrorModels()
+                                        container.storageVault.backupDatabase(container.database)
+                                    }
+                                    runOnUiThread {
+                                        Toast.makeText(this@MainActivity,
+                                            if (restored > 0) "$restored rekaman dan model dipulihkan" else "Folder backup aktif; data lokal dicadangkan",
+                                            Toast.LENGTH_LONG).show()
+                                    }
+                                } catch (e: Exception) {
+                                    runOnUiThread { Toast.makeText(this@MainActivity, "Pemulihan gagal: ${e.message}", Toast.LENGTH_LONG).show() }
+                                }
+                            }
+                        }.onFailure { Toast.makeText(this@MainActivity, "Folder tidak dapat digunakan: ${it.message}", Toast.LENGTH_LONG).show() }
+                    }
+                }
+
                 NavHost(navController = navController, startDestination = ROUTE_HOME) {
                     composable(ROUTE_HOME) {
                         val vm: HomeViewModel = viewModel(
@@ -147,6 +181,13 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onDownloadModel = { container.appScope.launch { container.modelStore.download() } },
+                            onChooseStorageFolder = { storageFolderLauncher.launch(container.storageVault.selectedTree()) },
+                            storageFolderLabel = storageFolderLabel,
+                            accelerationProvider = accelerationProvider,
+                            onAccelerationProviderChange = { provider ->
+                                accelerationProvider = provider
+                                accelerationPrefs.setProvider(provider)
+                            },
                             onRecordClick = {
                                 when {
                                     RecordingController.state.value.phase != Phase.IDLE ->
@@ -171,7 +212,7 @@ class MainActivity : ComponentActivity() {
                         val id = entry.arguments?.getLong("id") ?: return@composable
                         val vm: DetailViewModel = viewModel(
                             key = "detail-$id",
-                            factory = DetailViewModel.Factory(container.recordings, id, diarizationPrefs),
+                            factory = DetailViewModel.Factory(container.recordings, id, diarizationPrefs, container.storageVault),
                         )
                         DetailScreen(
                             viewModel = vm,

@@ -386,6 +386,12 @@ private fun LiveTranscriptCard(state: RecState, modifier: Modifier = Modifier) {
                 total == 0 -> stringResource(R.string.live_waiting)
                 else -> null
             }
+            state.asrProvider?.let { provider ->
+                Text("Mesin ASR: ${if (provider == "nnapi") "NNAPI (akselerator sesuai driver)" else "CPU"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp))
+            }
             if (message != null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(

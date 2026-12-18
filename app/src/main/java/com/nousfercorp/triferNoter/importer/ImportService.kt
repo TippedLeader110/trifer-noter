@@ -173,7 +173,8 @@ class ImportService : Service() {
             val file = File(File(filesDir, "recordings").apply { mkdirs() }, "$id.wav")
             writer = WavWriter(file)
             dao.getById(id)?.let { dao.update(it.copy(audioPath = file.absolutePath)) }
-            asr = withContext(Dispatchers.IO) { StreamingAsr(store.dir) }
+            val provider = com.nousfercorp.triferNoter.asr.AsrRuntimePreferences(this).provider()
+            asr = withContext(Dispatchers.IO) { StreamingAsr(store.dir, requestedProvider = provider) }
 
             val w = writer
             val engine = asr

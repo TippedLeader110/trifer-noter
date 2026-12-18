@@ -213,7 +213,8 @@ class RefineService : Service() {
                 engine = null
                 val cfg = com.nousfercorp.triferNoter.speaker.DiarizationPreferences(applicationContext).read()
                 val diarizationDir = File(noBackupFilesDir, "speakers")
-                val models = com.nousfercorp.triferNoter.speaker.SpeakerModels(diarizationDir)
+                runCatching { container.storageVault.restoreModels() }
+                val models = com.nousfercorp.triferNoter.speaker.SpeakerModels(diarizationDir) { container.storageVault.mirrorModels() }
                 try {
                     ImportController.set(id, 0f, JobKind.REFINE)
                     val progressReport: (String) -> Unit = { message ->

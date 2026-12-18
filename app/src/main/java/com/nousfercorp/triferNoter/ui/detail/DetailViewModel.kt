@@ -16,7 +16,8 @@ import com.nousfercorp.triferNoter.data.db.Bookmark
 import com.nousfercorp.triferNoter.data.db.Recording
 import com.nousfercorp.triferNoter.data.db.Segment
 
-class DetailViewModel(private val repo: RecordingRepository, private val id: Long, private val settings: DiarizationPreferences) : ViewModel() {
+class DetailViewModel(private val repo: RecordingRepository, private val id: Long, private val settings: DiarizationPreferences,
+                      private val storageVault: com.nousfercorp.triferNoter.storage.StorageVault? = null) : ViewModel() {
     private val dao = repo.db.speakerDao()
     val speakerState = dao.observe(id).map { row ->
         (row?.decode() ?: Speakers()) to row?.status.orEmpty()
@@ -100,7 +101,8 @@ class DetailViewModel(private val repo: RecordingRepository, private val id: Lon
                             progress.value = it
                         }
                         report("Memeriksa model")
-                        val models = SpeakerModels(dir)
+                        runCatching { storageVault?.restoreModels() }
+                        val models = SpeakerModels(dir) { storageVault?.mirrorModels() }
                         models.install(report)
                         val cfg = config.value
                         val result = detect(File(checkNotNull(path)), models, cfg.speakerCount, cfg.threshold, report)
@@ -147,8 +149,9 @@ class DetailViewModel(private val repo: RecordingRepository, private val id: Lon
         }
     }
 
-    class Factory(private val repo: RecordingRepository, private val id: Long, private val settings: DiarizationPreferences) : ViewModelProvider.Factory {
+    class Factory(private val repo: RecordingRepository, private val id: Long, private val settings: DiarizationPreferences,
+                  private val storageVault: com.nousfercorp.triferNoter.storage.StorageVault? = null) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = DetailViewModel(repo, id, settings) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = DetailViewModel(repo, id, settings, storageVault) as T
     }
 }
