@@ -23,8 +23,8 @@ android {
         applicationId = "com.nousfercorp.triferNoter"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.3.4"
+        versionCode = 9
+        versionName = "1.3.5"
 
         // Pustaka native sherpa-onnx hanya disediakan untuk arm64 (PRD: ABI arm64-v8a).
         ndk {

@@ -316,6 +316,11 @@ class RecordingService : Service() {
     }
 
     private fun createPlaybackRecorder(projection: MediaProjection): AudioRecord? {
+        // The method runs on the IO recording path. Check here as well as at service startup so
+        // Android lint can verify permission safety at the AudioRecord construction site.
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return null
         val minBuf = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
         )
