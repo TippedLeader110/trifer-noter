@@ -189,4 +189,10 @@ class StorageVault(private val context: Context) {
         }
         return null
     }
+
+    private fun findChild(tree: Uri, folder: String, name: String): Uri? {
+        var parent = tree
+        for (part in folder.split('/')) parent = findChild(parent, part) ?: return null
+        return findChild(parent, name)
+    }
 }

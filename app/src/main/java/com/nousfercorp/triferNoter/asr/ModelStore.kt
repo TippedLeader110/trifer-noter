@@ -24,7 +24,7 @@ sealed interface ModelState {
  * jadi diunduh sekali dari Hugging Face (dapat dilanjutkan), atau disalin manual untuk pemakaian offline.
  * Model: sherpa-onnx streaming zipformer multibahasa PengChengStarling (Apache-2.0).
  */
-class ModelStore(context: Context) {
+class ModelStore(private val context: Context) {
     val dir = File(context.filesDir, "models/sherpa-multi")
 
     private val _state = MutableStateFlow<ModelState>(if (isInstalled()) ModelState.Ready else ModelState.Missing)

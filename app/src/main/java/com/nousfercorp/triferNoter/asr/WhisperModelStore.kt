@@ -13,7 +13,7 @@ import java.io.File
  * Model Whisper medium terkuantisasi q8_0 (MIT, whisper.cpp) untuk fitur Rapikan. q8_0 dipilih karena
  * 3x lebih cepat daripada q5 di CPU ini (docs/benchmark.md §3). Diunduh sekali, dapat dilanjutkan.
  */
-class WhisperModelStore(context: Context) {
+class WhisperModelStore(private val context: Context) {
     private val dir = File(context.filesDir, "models/whisper-medium")
     val modelFile = File(dir, FILE_NAME)
 
